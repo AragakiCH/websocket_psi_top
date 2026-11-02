@@ -20,7 +20,7 @@ código del backend.
 ```
 Usuarios (id PK)
    │ 1
-   ├──< Turnos (id PK, id_usuario FK, id_turnos_excel UNIQUE)
+   ├──< Turnos (id PK, id_usuario FK)
    │        │ 1
    │        └──< Plc_VR (id PK BIGINT, id_usuario FK, id_turnos FK)
    └──< ────────┘          │ 1
@@ -30,7 +30,7 @@ Usuarios (id PK)
 | Tabla | Columnas | Notas |
 |---|---|---|
 | `Usuarios` | id, nombre, correo (único), contrasena, rol, fecha_creacion, ultimo_acceso, estado | `rol` ∈ admin / supervisor / operador. `contrasena` guarda un **hash**, nunca texto plano. |
-| `Turnos` | id, id_turnos_excel, id_usuario, turno, inicio, fin, estado | `estado` ∈ abierto / cerrado / anulado; `fin ≥ inicio`. `id_turnos_excel` es el id del turno en el Excel de origen (único si no es NULL). |
+| `Turnos` | id, id_usuario, turno, inicio, fin, estado | `estado` ∈ abierto / cerrado / anulado; `fin ≥ inicio`. |
 | `Plc_VR` | id, id_usuario, id_turnos, maquina, variable, valor, unidad, fecha_hora, estado | Lecturas de PLC. `id` es BIGINT (crece con cada lectura). Índice por (maquina, variable, fecha_hora). |
 | `VR_maquina` | id, id_plc_VR, tag_plc, tipo, registro | Tag/registro de máquina asociado a una lectura. Se borra en cascada con su `Plc_VR`. |
 

@@ -60,7 +60,6 @@ IF OBJECT_ID(N'dbo.Turnos', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Turnos (
         id               INT IDENTITY(1,1) NOT NULL,
-        id_turnos_excel  NVARCHAR(50)      NULL,      -- identificador del turno en el Excel de origen
         id_usuario       INT               NOT NULL,
         turno            NVARCHAR(30)      NOT NULL,  -- p. ej. 'Mañana', 'Tarde', 'Noche'
         inicio           DATETIME2(0)      NOT NULL,
@@ -76,9 +75,6 @@ END
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Turnos_usuario' AND object_id = OBJECT_ID(N'dbo.Turnos'))
     CREATE INDEX IX_Turnos_usuario ON dbo.Turnos (id_usuario, inicio DESC);
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_Turnos_excel' AND object_id = OBJECT_ID(N'dbo.Turnos'))
-    CREATE UNIQUE INDEX UX_Turnos_excel ON dbo.Turnos (id_turnos_excel) WHERE id_turnos_excel IS NOT NULL;
 GO
 
 -- ---------------------------------------------------------------------
