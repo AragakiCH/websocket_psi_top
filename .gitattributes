@@ -1,0 +1,11 @@
+# Normalizar finales de linea: en el repositorio siempre LF; cada sistema los
+# convierte al suyo al hacer checkout. Evita que aparezca todo "modificado".
+*      text=auto
+# Los scripts que corren dentro de contenedores Linux deben ir con LF aunque se
+# editen en Windows; los .bat, con CRLF.
+*.sh   text eol=lf
+*.sql  text eol=lf
+*.bat  text eol=crlf
+*.png  binary
+*.gz   binary
+*.tgz  binary

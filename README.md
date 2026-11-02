@@ -191,3 +191,4 @@ en [`docs/API.md`](docs/API.md).
 | [`docs/ESCRITURA.md`](docs/ESCRITURA.md) | Lista blanca, conversión de tipos, vuelta atrás, auditoría |
 | [`docs/EXTENDER.md`](docs/EXTENDER.md) | Cómo añadir un driver (Modbus…), un observador (historizador) o tu propio sistema de usuarios |
 | [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md) | Servicio de Windows / systemd, carpeta de datos, copias de seguridad, problemas frecuentes |
+| [`db/README.md`](db/README.md) | Base de datos SQL Server 2022 en el NAS (Container Station): esquema, despliegue, conexión, copias |

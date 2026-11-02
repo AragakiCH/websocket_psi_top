@@ -1,0 +1,65 @@
+# =====================================================================
+#  PSI Top · base de datos SQL Server 2022 para QNAP Container Station
+#
+#  ANTES DE CREAR LA APLICACIÓN cambia la contraseña de `sa` de abajo
+#  (x-passwords). Reglas de SQL Server: mínimo 8 caracteres con
+#  mayúsculas, minúsculas, números y símbolos; si no, el motor NO arranca
+#  y el log dice "The password does not meet SQL Server password policy".
+#
+#  Los scripts de /init tienen que estar en el NAS en la ruta indicada en
+#  RUTA_INIT (ver README.md: subir la carpeta db/init con File Station).
+#
+#  Servicios:
+#    psi_top_db       el motor, puerto 1435 del NAS -> 1433 del contenedor
+#    psi_top_db_init  corre UNA vez: espera al motor, crea la base psi_top
+#                     y sus tablas. Sale.
+#                     Si se vuelve a arrancar la aplicación no rompe nada:
+#                     los scripts son idempotentes.
+# =====================================================================
+
+x-passwords: &passwords
+  MSSQL_SA_PASSWORD: "CambiaEsta_SA_2026!"     # <-- contraseña de `sa` (única cuenta por ahora)
+
+services:
+  psi_top_db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: psi_top_db
+    hostname: psi_top_db
+    restart: unless-stopped
+    environment:
+      <<: *passwords
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Express"                  # gratuito; límite 10 GB por base. Cambia a "Developer" solo en pruebas.
+      MSSQL_COLLATION: "Modern_Spanish_CI_AS"
+      MSSQL_MEMORY_LIMIT_MB: "2048"         # tope de RAM del motor (el NAS lo agradece)
+      TZ: "America/Lima"
+    ports:
+      - "1435:1433"                         # 1433 lo usa Servidor_PSI_SQL y 1434 hmi_sql
+    volumes:
+      - psi_top_data:/var/opt/mssql         # datos, logs y backups del motor (persisten)
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' -b || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  psi_top_db_init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: psi_top_db_init
+    depends_on:
+      psi_top_db:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      <<: *passwords
+      DB_HOST: psi_top_db
+    volumes:
+      # RUTA_INIT: carpeta del NAS con 01_schema.sql e init.sh (subida con
+      # File Station). Ajusta si la pusiste en otro share.
+      - /share/Container/psi_top_db/init:/init:ro
+    entrypoint: ["/bin/bash", "/init/init.sh"]
+
+volumes:
+  psi_top_data:
+    name: psi_top_data
