@@ -61,10 +61,11 @@ def test_familia():
 
 def test_plc_id_unico():
     usados = set()
-    a = plc_id_desde(EndpointPlc(endpoint="x", host="192.168.0.10", port=4840, nombre="PLC 1"), usados)
-    b = plc_id_desde(EndpointPlc(endpoint="y", host="192.168.0.11", port=4840, nombre="PLC 1"), usados)
-    c = plc_id_desde(EndpointPlc(endpoint="z", host="192.168.0.12", port=4840), usados)
-    assert a == "PLC_1" and b == "PLC_1_2" and c == "192.168.0.12"
+    # El nombre (ApplicationName del servidor) NO es el id: por defecto, la IP.
+    a = plc_id_desde(EndpointPlc(endpoint="x", host="192.168.0.10", port=4840, nombre="SIMATIC:PLC_1"), usados)
+    b = plc_id_desde(EndpointPlc(endpoint="y", host="192.168.0.11", port=4840, plc_id="Linea 1"), usados)
+    c = plc_id_desde(EndpointPlc(endpoint="z", host="192.168.0.12", port=4840, plc_id="Linea 1"), usados)
+    assert a == "192.168.0.10" and b == "Linea_1" and c == "Linea_1_2"
 
 
 def test_codificar_decodificar_roundtrip():

@@ -34,7 +34,13 @@ from asyncua import Client, Node, ua
 
 from app.config.settings import Settings
 from app.drivers.escritura import convertir
-from app.drivers.plc_driver import DataChangeCallback, PlcDriver, TagInfo, TagValue
+from app.drivers.plc_driver import (
+    DataChangeCallback,
+    PlcDriver,
+    TagInfo,
+    TagValue,
+    agrupar_por_intervalo,
+)
 
 logger = logging.getLogger("opcua_driver")
 
@@ -143,7 +149,7 @@ class _SubHandler:
                 delta_ms=round(delta_ms, 1) if delta_ms is not None else None,
             )
             self._driver.ultimos_valores[info.full_name] = tv
-            await self._callback(tv)
+            await self._driver.regulador.entregar(info.full_name, tv, self._callback)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Error procesando datachange: %s", exc)
 
@@ -156,6 +162,58 @@ class _SubHandler:
         """
         logger.warning("La subscription cambió de estado: %s. Se recreará.", status)
         self._driver.subscription_caida = True
+
+
+class _Regulador:
+    """
+    Garantiza el periodo por variable AUNQUE el servidor ignore el
+    `sampling_interval` del MonitoredItem (lo hace el simulador de asyncua y
+    algún firmware). Un S7 real sí muestrea a ese periodo, y entonces esto
+    no interviene: nunca llega nada más rápido de lo pedido.
+
+    Si llega una notificación antes de que venza el periodo del tag, se
+    guarda como pendiente y se entrega la ÚLTIMA al vencer (como haría un
+    muestreador): no se pierde el valor final, solo los intermedios.
+    """
+
+    def __init__(self, driver: "OpcUaDriver") -> None:
+        self._driver = driver
+        self._ultima: Dict[str, float] = {}          # full_name -> monotonic de la última entrega
+        self._pendiente: Dict[str, TagValue] = {}
+        self._timers: Dict[str, asyncio.TimerHandle] = {}
+
+    def reiniciar(self) -> None:
+        for t in self._timers.values():
+            t.cancel()
+        self._ultima.clear(); self._pendiente.clear(); self._timers.clear()
+
+    async def entregar(self, nombre: str, tv: TagValue, callback: DataChangeCallback) -> None:
+        import time as _time
+        periodo = self._driver.intervalos_aplicados.get(nombre, 0) / 1000.0
+        ahora = _time.monotonic()
+        ultima = self._ultima.get(nombre)
+        if periodo > 0 and ultima is not None and ahora - ultima < periodo * 0.95:
+            self._pendiente[nombre] = tv
+            if nombre not in self._timers:
+                loop = asyncio.get_running_loop()
+                self._timers[nombre] = loop.call_later(
+                    max(0.0, ultima + periodo - ahora),
+                    lambda: asyncio.ensure_future(self._vaciar(nombre, callback)))
+            return
+        self._ultima[nombre] = ahora
+        await callback(tv)
+
+    async def _vaciar(self, nombre: str, callback: DataChangeCallback) -> None:
+        self._timers.pop(nombre, None)
+        tv = self._pendiente.pop(nombre, None)
+        if tv is None:
+            return
+        import time as _time
+        self._ultima[nombre] = _time.monotonic()
+        try:
+            await callback(tv)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Regulador: fallo entregando %s: %s", nombre, exc)
 
 
 class OpcUaDriver(PlcDriver):
@@ -172,6 +230,8 @@ class OpcUaDriver(PlcDriver):
         self._connected: bool = False
         self._ns_index: Optional[int] = None
         self.subscription_caida: bool = False
+        self.intervalos_aplicados: Dict[str, int] = {}
+        self.regulador = _Regulador(self)
 
         # Estado compartido con el handler.
         self.tag_por_nodeid: Dict[str, TagInfo] = {}
@@ -243,6 +303,7 @@ class OpcUaDriver(PlcDriver):
         logger.info("Conectado a OPC UA en %s (%s)", self.endpoint, self.modelo or "modelo n/d")
 
     async def disconnect(self) -> None:
+        self.regulador.reiniciar()
         await self._cerrar_subscription()
         if self._client is not None:
             try:
@@ -460,7 +521,8 @@ class OpcUaDriver(PlcDriver):
     # ==================================================================== #
     # Subscriptions en tiempo real
     # ==================================================================== #
-    async def subscribe(self, tags: List[TagInfo], callback: DataChangeCallback) -> None:
+    async def subscribe(self, tags: List[TagInfo], callback: DataChangeCallback,
+                        intervalos: Optional[Dict[str, int]] = None) -> None:
         if self._client is None:
             raise RuntimeError("subscribe llamado sin conexión activa.")
         if not tags:
@@ -469,31 +531,36 @@ class OpcUaDriver(PlcDriver):
 
         await self._cerrar_subscription()
         self.subscription_caida = False
+        self.regulador.reiniciar()
 
         handler = _SubHandler(self, callback)
         self._subscription = await self._client.create_subscription(
             period=self._settings.publishing_interval_ms, handler=handler)
-        nodos = [self._client.get_node(t.node_id) for t in tags]
-        muestreo = float(self._settings.sampling_interval_ms)
-        try:
-            handles = await self._subscription.subscribe_data_change(
-                nodos, queuesize=self._settings.subscription_queue_size,
-                sampling_interval=muestreo)
-            self._handles = handles if isinstance(handles, list) else [handles]
-            logger.info("Subscription: %d MonitoredItems (publish=%dms, sampling=%dms).",
-                        len(nodos), self._settings.publishing_interval_ms,
-                        self._settings.sampling_interval_ms)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Suscripción en lote falló (%s). Suscribo uno a uno.", exc)
-            self._handles = []
-            for nodo, info in zip(nodos, tags):
-                try:
-                    h = await self._subscription.subscribe_data_change(
-                        nodo, queuesize=self._settings.subscription_queue_size,
-                        sampling_interval=muestreo)
-                    self._handles.append(h if not isinstance(h, list) else h[0])
-                except Exception as e2:  # noqa: BLE001
-                    logger.warning("No se pudo suscribir %s: %s", info.full_name, e2)
+
+        # Un MonitoredItem por tag, con el sampling_interval de SU grupo: así
+        # una variable puede ir a 1000 ms y otra a 4000 en la misma subscription.
+        grupos = agrupar_por_intervalo(tags, intervalos, self._settings.sampling_interval_ms, minimo=50)
+        self._handles = []
+        self.intervalos_aplicados = {}
+        for ms, lista in sorted(grupos.items()):
+            nodos = [self._client.get_node(t.node_id) for t in lista]
+            try:
+                handles = await self._subscription.subscribe_data_change(
+                    nodos, queuesize=self._settings.subscription_queue_size, sampling_interval=float(ms))
+                self._handles.extend(handles if isinstance(handles, list) else [handles])
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Suscripción en lote (%d ms) falló (%s). Suscribo uno a uno.", ms, exc)
+                for nodo, info in zip(nodos, lista):
+                    try:
+                        h = await self._subscription.subscribe_data_change(
+                            nodo, queuesize=self._settings.subscription_queue_size, sampling_interval=float(ms))
+                        self._handles.append(h if not isinstance(h, list) else h[0])
+                    except Exception as e2:  # noqa: BLE001
+                        logger.warning("No se pudo suscribir %s: %s", info.full_name, e2)
+            for t in lista:
+                self.intervalos_aplicados[t.full_name] = ms
+        logger.info("Subscription: %d MonitoredItems en %d grupo(s) de muestreo %s ms (publish=%d ms).",
+                    len(tags), len(grupos), sorted(grupos), self._settings.publishing_interval_ms)
 
     def subscription_viva(self) -> bool:
         return not self.subscription_caida

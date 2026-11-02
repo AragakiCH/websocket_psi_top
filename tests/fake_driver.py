@@ -51,8 +51,9 @@ class FakeDriver(PlcDriver):
     async def browse_tags(self) -> List[TagInfo]:
         return list(TAGS)
 
-    async def subscribe(self, tags, callback) -> None:
+    async def subscribe(self, tags, callback, intervalos=None) -> None:
         self._callback = callback
+        self.intervalos_aplicados = {t.full_name: (intervalos or {}).get(t.node_id, (intervalos or {}).get('*', 1000)) for t in tags}
 
     def _tv(self, node_id: str) -> TagValue:
         info = next(t for t in TAGS if t.node_id == node_id)

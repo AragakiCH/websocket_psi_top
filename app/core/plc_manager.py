@@ -29,6 +29,7 @@ from app.core.plc_discovery import descubrir_plcs
 from app.core.subscription_handler import SubscriptionHandler
 from app.drivers.escritura import convertir
 from app.drivers.registry import crear_driver
+from app.stores.intervalos_store import IntervalosStore
 from app.stores.plc_store import PlcStore
 from app.stores.tags_store import TagsStore
 
@@ -52,6 +53,7 @@ class PlcManager:
         self._rescan_task: Optional[asyncio.Task] = None
         self._store = PlcStore(carpeta_datos)
         self._tags_store = TagsStore(carpeta_datos)
+        self._intervalos_store = IntervalosStore(carpeta_datos)
 
     # ------------------------------------------------------------------ #
     # Arranque / parada
@@ -115,7 +117,8 @@ class PlcManager:
         handler = SubscriptionHandler(
             driver=driver, manager=self._manager, settings=settings_plc, plc_id=plc_id,
             endpoint=ep.endpoint, plc_nombre=ep.nombre, transporte=ep.transporte,
-            snapshot_global=self.build_snapshot_message, tags_store=self._tags_store)
+            snapshot_global=self.build_snapshot_message, tags_store=self._tags_store,
+            intervalos=self._intervalos_store.cargar(plc_id))
         self._handlers[plc_id] = handler
         self._endpoints[plc_id] = ep
         await handler.start()
@@ -129,7 +132,7 @@ class PlcManager:
     def construir_endpoint(host: str, puerto: int = PUERTO_OPCUA, transporte: str = "",
                            rack: int = 0, slot: int = 0, s7_tags: str = "",
                            usuario: str = "", password: str = "", nombre: str = "",
-                           settings: Optional[Settings] = None) -> EndpointPlc:
+                           plc_id: str = "", settings: Optional[Settings] = None) -> EndpointPlc:
         """
         Normaliza lo que manda el cliente (IP pelada, `opc.tcp://`, `s7://`)
         a un EndpointPlc. Lanza ValueError con un mensaje accionable.
@@ -165,7 +168,8 @@ class PlcManager:
                     "POST /siemens/importar a partir de las fuentes de TIA.")
             return EndpointPlc(endpoint=f"s7://{host_solo}:{PUERTO_S7}/{rack}/{slot}",
                                host=host_solo, port=PUERTO_S7, nombre=nombre, origen="manual",
-                               transporte="s7comm", rack=rack, slot=slot, s7_tags=s7_tags)
+                               transporte="s7comm", rack=rack, slot=slot, s7_tags=s7_tags,
+                               plc_id=(plc_id or "").strip())
 
         if host.startswith("opc.tcp://"):
             endpoint = host
@@ -176,7 +180,8 @@ class PlcManager:
             endpoint = f"opc.tcp://{host_solo}:{puerto}"
         return EndpointPlc(endpoint=endpoint, host=host_solo, port=puerto, nombre=nombre,
                            origen="manual", transporte="opcua",
-                           usuario=usuario or "", password=password or "")
+                           usuario=usuario or "", password=password or "",
+                           plc_id=(plc_id or "").strip())
 
     async def add_plc(self, **campos) -> dict:
         """Añade un PLC en caliente. Devuelve {ok, plc_id, endpoint, transporte, mensaje}."""
@@ -229,11 +234,12 @@ class PlcManager:
         settings_plc = self._settings.para_plc(
             endpoint=ep.endpoint, transporte=ep.transporte, rack=ep.rack, slot=ep.slot,
             s7_tags=ep.s7_tags, usuario=ep.usuario, password=ep.password)
+        ep.plc_id = plc_id
         nuevo = SubscriptionHandler(
             driver=crear_driver(ep.transporte, settings_plc), manager=self._manager,
             settings=settings_plc, plc_id=plc_id, endpoint=ep.endpoint, plc_nombre=ep.nombre,
             transporte=ep.transporte, snapshot_global=self.build_snapshot_message,
-            tags_store=self._tags_store)
+            tags_store=self._tags_store, intervalos=self._intervalos_store.cargar(plc_id))
         self._handlers[plc_id] = nuevo
         self._endpoints[plc_id] = ep
         await nuevo.start()
@@ -254,6 +260,7 @@ class PlcManager:
         self._endpoints.pop(plc_id, None)
         self._persistir()
         self._tags_store.borrar(plc_id)
+        self._intervalos_store.borrar(plc_id)
         await self._manager.broadcast({"timestamp": _ahora_iso(), "type": "plc_removed",
                                        "plc_removed": plc_id})
         logger.info("PLC eliminado: id=%s", plc_id)
@@ -291,6 +298,37 @@ class PlcManager:
                 raise
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Error en re-escaneo: %s", exc)
+
+    # ------------------------------------------------------------------ #
+    # Intervalos de muestreo por variable
+    # ------------------------------------------------------------------ #
+    def get_intervalos(self, plc_id: str) -> dict:
+        h = self._handlers.get(plc_id)
+        if h is None:
+            raise KeyError(f"No existe el PLC '{plc_id}'.")
+        return {"plc_id": plc_id, "intervalos": h.intervalos, "aplicados": h.intervalos_aplicados(),
+                "por_defecto_ms": h.health()["sampling_interval_ms"]}
+
+    async def set_intervalos(self, plc_id: str, intervalos: dict, reemplazar: bool = False) -> dict:
+        """
+        Fija el periodo de muestreo de tags concretos (`{"DB1.temperatura": 1000,
+        "DB1.presion": 4000}`) o el del PLC entero (clave "*"). `null` en un
+        tag lo devuelve al valor por defecto. Se persiste y se aplica en caliente.
+        """
+        h = self._handlers.get(plc_id)
+        if h is None:
+            raise KeyError(f"No existe el PLC '{plc_id}'.")
+        guardado = self._intervalos_store.guardar(plc_id, intervalos, reemplazar=reemplazar)
+        resultado = await h.aplicar_intervalos(guardado)
+        return {"ok": True, "plc_id": plc_id, **resultado}
+
+    async def borrar_intervalos(self, plc_id: str) -> dict:
+        h = self._handlers.get(plc_id)
+        if h is None:
+            raise KeyError(f"No existe el PLC '{plc_id}'.")
+        self._intervalos_store.borrar(plc_id)
+        resultado = await h.aplicar_intervalos({})
+        return {"ok": True, "plc_id": plc_id, **resultado}
 
     # ------------------------------------------------------------------ #
     # Consultas

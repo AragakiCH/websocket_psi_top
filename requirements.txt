@@ -28,6 +28,14 @@ python-snap7==3.0.0          # S7comm por el puerto 102 (S7-1200 sin OPC UA, S7-
                              # Incluye la librería snap7 nativa en el wheel: no hay DLL
                              # que instalar aparte en Windows x64 / Linux x64.
 
+# --- Base de datos SQL Server (psi_top) --------------------------------------
+pymssql>=2.3.11,<3        # Cliente SQL Server con FreeTDS DENTRO del wheel: no hace
+                             # falta el ODBC Driver de Microsoft ni unixodbc en el contenedor.
+                             # Wheels para Python 3.10-3.13 en Linux x64 y Windows.
+
+# --- Exportación a Excel ---------------------------------------------------
+openpyxl==3.1.5              # Genera los .xlsx con formato, estadísticas y gráfico
+
 # --- Seguridad -------------------------------------------------------------
 cryptography>=42.0.0         # Fernet: cifra las contraseñas guardadas en datos/plcs.json
 

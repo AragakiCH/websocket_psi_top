@@ -114,18 +114,30 @@ app/
     escritura.py            Conversión segura JSON → tipo del PLC (rangos, booleanos…)
     registry.py             Fábrica: transporte → clase de driver (punto de extensión)
   core/                     ← orquestación, independiente del protocolo
-    plc_manager.py          Multi-PLC: alta/baja/cambio, snapshot, health, escritura con vuelta atrás
+    plc_manager.py          Multi-PLC: alta/baja/cambio, snapshot, health, escritura, intervalos por variable
+    historizador.py         Observador WS → filas de Plc_VR + VR_maquina en lotes (cambios o muestreo)
+    grabador.py             Grabaciones en vivo a Excel (muestreo/cambios), ficheros en exportaciones/
     subscription_handler.py Por PLC: conectar → browse → subscribe, watchdog, reconexión, reconciliación
     connection_manager.py   Clientes WebSocket, broadcast concurrente, observadores internos
     plc_discovery.py        Escaneo de subred + validación OPC UA, endpoints fijos
     endpoint.py             EndpointPlc (lo que se persiste) y utilidades de host/puerto/id
     auditoria.py            Registro JSONL de quién hizo qué (hilo aparte, rotación)
+  db/                       ← SQL Server (pymssql, sin ODBC)
+    conexion.py             ConexionDb: config cifrada, pool, supervisor con reconexión automática
+    repositorios.py         UsuariosRepo, TurnosRepo, PlcVrRepo (+VR_maquina), SQL parametrizado
+  export/
+    excel.py                Libro .xlsx presentable: Información, Datos, Registros, Estadísticas, Tendencia
   stores/                   ← persistencia en JSON, escritura atómica, tolerante a corrupción
+    intervalos_store.py     datos/intervalos.json (periodo de muestreo por variable)
     plc_store.py            datos/plcs.json (contraseñas cifradas con Fernet)
     tags_store.py           datos/tags_plc.json (catálogo de tags por PLC)
     escritura_store.py      datos/escritura_permitida.json (lista blanca con límites)
   api/                      ← HTTP / WebSocket
-    plc_routes.py           /health /plcs /discover /tags /browse /auditoria
+    plc_routes.py           /health /plcs /discover /tags /browse /auditoria /plcs/{id}/intervalos
+    db_routes.py            /db/conexion (vive en el backend) /db/tablas
+    crud_routes.py          /usuarios /turnos /plc-vr /vr-maquina
+    historico_routes.py     /historico (qué tags se guardan en la BD, iniciar/detener)
+    export_routes.py        /export/excel /export/grabaciones /export/ficheros
     siemens_routes.py       /siemens/identificar /sondear-dbs /importar /validar-tags
     escritura_routes.py     /escritura y /escritura/permitidos
     websocket_routes.py     /ws
@@ -154,6 +166,8 @@ Todo por variables de entorno o `.env` con prefijo `PLC_`
 | `PLC_S7_POLL_INTERVAL_MS` | `250` | Polling S7comm |
 | `PLC_HEALTHCHECK_INTERVAL` | `5.0` | Watchdog + reconciliación (s) |
 | `PLC_AUTOSTART_PLCS` | `false` | Conectar también `PLC_STATIC_ENDPOINTS` / escanear al arrancar |
+| `PLC_DB_HOST` … `PLC_DB_PASSWORD` | *(vacío)* | Conexión inicial a SQL Server si aún no se configuró por `POST /db/conexion` |
+| `PLC_EXPORT_DIR` | `<datos>/exportaciones` | Dónde se dejan los .xlsx (en el NAS, un share) |
 
 ---
 
@@ -191,4 +205,6 @@ en [`docs/API.md`](docs/API.md).
 | [`docs/ESCRITURA.md`](docs/ESCRITURA.md) | Lista blanca, conversión de tipos, vuelta atrás, auditoría |
 | [`docs/EXTENDER.md`](docs/EXTENDER.md) | Cómo añadir un driver (Modbus…), un observador (historizador) o tu propio sistema de usuarios |
 | [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md) | Servicio de Windows / systemd, carpeta de datos, copias de seguridad, problemas frecuentes |
+| [`docs/API_DB.md`](docs/API_DB.md) | Conexión con SQL Server (vive en el backend) y CRUD de Usuarios, Turnos, Plc_VR, VR_maquina |
+| [`docs/HISTORICO.md`](docs/HISTORICO.md) | Historizador PLC → BD, grabaciones y Excel, intervalo de muestreo por variable, `plc_id` = IP |
 | [`db/README.md`](db/README.md) | Base de datos SQL Server 2022 en el NAS (Container Station): esquema, despliegue, conexión, copias |

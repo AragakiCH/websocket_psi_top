@@ -43,6 +43,85 @@ def plc_manager_de(request: Request):
     return m
 
 
+def db_de(request: Request):
+    """La ConexionDb (siempre existe; puede estar sin configurar)."""
+    db = getattr(request.app.state, "db", None)
+    if db is None:
+        raise HTTPException(503, "La capa de base de datos no está disponible.")
+    return db
+
+
+def repos_de(request: Request):
+    """(UsuariosRepo, TurnosRepo, PlcVrRepo)."""
+    r = getattr(request.app.state, "repos", None)
+    if r is None:
+        raise HTTPException(503, "Los repositorios no están disponibles.")
+    return r
+
+
+def historizador_de(request: Request):
+    h = getattr(request.app.state, "historizador", None)
+    if h is None:
+        raise HTTPException(503, "El historizador no está disponible.")
+    return h
+
+
+def grabador_de(request: Request):
+    g = getattr(request.app.state, "grabador", None)
+    if g is None:
+        raise HTTPException(503, "El grabador no está disponible.")
+    return g
+
+
+def con_bd(fn):
+    """
+    Decorador para endpoints que usan la BD: traduce `ErrorBd` a 503 (la base
+    no está) y `pymssql.Error` a 400/500 con el mensaje del servidor, para
+    que el cliente sepa si el problema es de conexión o de datos.
+    """
+    import functools
+    import inspect
+    import typing
+
+    from app.db.conexion import BdNoConfigurada, ErrorBd
+
+    @functools.wraps(fn)
+    async def envoltura(*args, **kwargs):
+        try:
+            return await fn(*args, **kwargs)
+        except BdNoConfigurada as exc:
+            raise HTTPException(503, f"{exc} Configúrala con POST /db/conexion.")
+        except ErrorBd as exc:
+            raise HTTPException(503, str(exc))
+        except Exception as exc:  # noqa: BLE001
+            import pymssql
+            if isinstance(exc, pymssql.IntegrityError):
+                raise HTTPException(409, _mensaje_sql(exc))
+            if isinstance(exc, pymssql.Error):
+                raise HTTPException(400, _mensaje_sql(exc))
+            raise
+
+    # FastAPI lee la firma del envoltorio y resuelve las anotaciones (que con
+    # `from __future__ import annotations` son cadenas) en el módulo del
+    # envoltorio, no en el del endpoint. Se le entrega la firma con los tipos
+    # ya resueltos para que encuentre los modelos del router.
+    hints = typing.get_type_hints(fn, include_extras=True)
+    firma = inspect.signature(fn)
+    envoltura.__signature__ = firma.replace(
+        parameters=[p.replace(annotation=hints.get(p.name, p.annotation)) for p in firma.parameters.values()],
+        return_annotation=hints.get("return", firma.return_annotation))
+    return envoltura
+
+
+def _mensaje_sql(exc: Exception) -> str:
+    """pymssql envuelve el error en una tupla (código, bytes); se saca el texto."""
+    args = getattr(exc, "args", ())
+    if len(args) >= 2 and isinstance(args[1], (bytes, bytearray)):
+        texto = args[1].decode("utf-8", errors="replace")
+        return f"SQL Server (error {args[0]}): {texto.split('DB-Lib')[0].strip()}"
+    return f"SQL Server: {exc}"
+
+
 def escritura_store_de(request: Request):
     s = getattr(request.app.state, "escritura_store", None)
     if s is None:

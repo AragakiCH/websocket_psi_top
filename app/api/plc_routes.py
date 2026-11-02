@@ -11,13 +11,16 @@ Gestión de PLCs y consulta de tags. Documentación interactiva en /docs.
   POST   /plcs/{id}/reconectar fuerza reconexión                      [API key]
   DELETE /plcs/{id}           quita un PLC                            [API key]
   POST   /discover            escanea la subred y añade los nuevos    [API key]
+  GET    /plcs/{id}/intervalos  periodo de muestreo por variable
+  PUT    /plcs/{id}/intervalos  cambiarlo (en caliente)              [API key]
+  DELETE /plcs/{id}/intervalos  volver a los valores por defecto     [API key]
   GET    /tags?plc=X          tags con su último valor
   GET    /browse?plc=X        árbol de tags por PLC y Data Block
   GET    /auditoria           últimos eventos registrados
 """
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -44,7 +47,9 @@ class NuevoPlc(BaseModel):
                         description="Puerto OPC UA. Se ignora en S7comm (siempre 102).")
     transporte: str = Field(default="", description="`opcua` (defecto) o `s7comm`.",
                             examples=["opcua", "s7comm"])
-    nombre: str = Field(default="", description="Nombre amigable (opcional). Sirve de id si se indica.")
+    nombre: str = Field(default="", description="Nombre informativo (opcional). NO es el id.")
+    plc_id: str = Field(default="", description="Identificador del PLC en la API y el WebSocket. "
+                                                "Vacío = la IP (p. ej. `192.168.0.1`).")
     rack: int = Field(default=0, ge=0, le=7, description="Solo S7comm.")
     slot: int = Field(default=0, ge=0, le=31,
                       description="Solo S7comm: 1 en S7-1200/1500, 2 en S7-300. 0 = el por defecto.")
@@ -189,3 +194,56 @@ async def auditoria(request: Request, limite: int = Query(default=200, ge=1, le=
     aud = getattr(request.app.state, "auditoria", None)
     eventos: List[dict] = aud.leer(limite, usuario, accion) if aud else []
     return {"eventos": eventos, "num": len(eventos)}
+
+
+# ====================================================================== #
+# Intervalo de muestreo por variable
+# ====================================================================== #
+class Intervalos(BaseModel):
+    intervalos: Dict[str, Optional[int]] = Field(
+        ..., description="`{\"DB_Datos.temperatura\": 1000, \"DB_Datos.presion\": 4000, \"*\": 2000}`. "
+                         "Clave = `full_name` del tag; `*` = valor por defecto del PLC. "
+                         "`null` devuelve ese tag al valor por defecto. Mínimo 50 ms "
+                         "(S7-1500 OPC UA: 100 ms; S7-1200 OPC UA: 1000 ms; S7comm: 50 ms).",
+        examples=[{"DB_Datos.temperatura": 1000, "DB_Datos.presion": 4000}])
+    reemplazar: bool = Field(default=False, description="true = descarta los intervalos anteriores del PLC.")
+
+
+@router.get("/plcs/{plc_id}/intervalos", tags=TAG_PLC, summary="Periodo de muestreo por variable",
+            description="`intervalos` es lo configurado (persistido); `aplicados`, lo que el driver "
+                        "usa ahora mismo para cada tag; `por_defecto_ms`, el del PLC.")
+async def ver_intervalos(request: Request, plc_id: str) -> dict:
+    try:
+        return plc_manager_de(request).get_intervalos(plc_id)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc).strip("'\""))
+
+
+@router.put("/plcs/{plc_id}/intervalos", tags=TAG_PLC, summary="Cambiar el periodo de muestreo por variable",
+            description="Se aplica EN CALIENTE sin reconectar: en OPC UA se recrea la subscription con "
+                        "un MonitoredItem por tag y el sampling de su grupo; en S7comm se reorganiza el "
+                        "polling por grupos. Queda guardado y se vuelve a aplicar en cada reconexión.",
+            responses={200: {"content": {"application/json": {"example": {
+                "ok": True, "plc_id": "192.168.0.1", "aplicado_en_caliente": True, "tags_desconocidos": [],
+                "intervalos": {"DB_Datos.temperatura": 1000, "DB_Datos.presion": 4000},
+                "aplicados": {"DB_Datos.temperatura": 1000, "DB_Datos.presion": 4000, "DB_Datos.marcha": 1000}}}}}})
+async def fijar_intervalos(request: Request, plc_id: str, cuerpo: Intervalos,
+                           usuario: str = Depends(exigir_api_key)) -> dict:
+    try:
+        resultado = await plc_manager_de(request).set_intervalos(plc_id, cuerpo.intervalos, cuerpo.reemplazar)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc).strip("'\""))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    auditar(request, "plc.intervalos", usuario, plc_id, {"intervalos": cuerpo.intervalos})
+    return resultado
+
+
+@router.delete("/plcs/{plc_id}/intervalos", tags=TAG_PLC, summary="Volver a los intervalos por defecto")
+async def borrar_intervalos(request: Request, plc_id: str, usuario: str = Depends(exigir_api_key)) -> dict:
+    try:
+        resultado = await plc_manager_de(request).borrar_intervalos(plc_id)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc).strip("'\""))
+    auditar(request, "plc.intervalos.reset", usuario, plc_id)
+    return resultado

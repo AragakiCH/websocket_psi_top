@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Awaitable, Callable, List, Optional
+from typing import Awaitable, Callable, Dict, List, Optional
 
 
 @dataclass
@@ -97,11 +97,17 @@ class PlcDriver(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def subscribe(self, tags: List[TagInfo], callback: DataChangeCallback) -> None:
+    async def subscribe(self, tags: List[TagInfo], callback: DataChangeCallback,
+                        intervalos: Optional[Dict[str, int]] = None) -> None:
         """
         Empieza a entregar cambios de valor de `tags` invocando `callback`.
         OPC UA usa subscriptions nativas; S7comm hace polling emitiendo solo
         lo que cambia. Para quien llama es indistinguible.
+
+        `intervalos`: {node_id: ms} con el periodo de muestreo de CADA tag.
+        Los que no aparezcan usan el de `settings` (o la clave "*" si viene).
+        Llamarlo otra vez con la misma lista reemplaza la subscription
+        anterior: así se cambian intervalos en caliente sin reconectar.
         """
         raise NotImplementedError
 
@@ -166,3 +172,22 @@ class PlcDriver(ABC):
     def soporta_escritura(self) -> bool:
         """¿Este driver sabe escribir? Se mira si `write_tag` fue sobreescrito."""
         return type(self).write_tag is not PlcDriver.write_tag
+
+
+def agrupar_por_intervalo(tags: List[TagInfo], intervalos: Optional[Dict[str, int]],
+                          por_defecto: int, minimo: int = 50) -> Dict[int, List[TagInfo]]:
+    """
+    {ms: [tags]} a partir de los intervalos por tag. La clave "*" fija el
+    valor por defecto del PLC. Lo usan los dos drivers.
+    """
+    intervalos = intervalos or {}
+    base = int(intervalos.get("*", por_defecto) or por_defecto)
+    grupos: Dict[int, List[TagInfo]] = {}
+    for t in tags:
+        ms = intervalos.get(t.node_id, intervalos.get(t.full_name, base))
+        try:
+            ms = max(minimo, int(ms))
+        except (TypeError, ValueError):
+            ms = base
+        grupos.setdefault(ms, []).append(t)
+    return grupos

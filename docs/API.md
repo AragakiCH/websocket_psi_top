@@ -46,6 +46,9 @@ está activa y los intervalos configurados.
 
 ## PLCs
 
+> Base de datos, CRUD, historizador, Excel e intervalos por variable:
+> ver [`API_DB.md`](API_DB.md) y [`HISTORICO.md`](HISTORICO.md).
+
 ### `GET /plcs`
 ```json
 {"ids":["Linea1"],
@@ -60,7 +63,8 @@ está activa y los intervalos configurados.
 | `host` | str | IP, hostname, `opc.tcp://ip:4840` o `s7://ip:102/rack/slot` |
 | `puerto` | int | OPC UA (defecto 4840). Se ignora en S7comm |
 | `transporte` | `opcua` \| `s7comm` | Vacío = `PLC_SIEMENS_TRANSPORTE`. Se deduce del prefijo de `host` |
-| `nombre` | str | Nombre amigable; se usa como `plc_id` (saneado). Vacío = la IP |
+| `nombre` | str | Nombre informativo (no es el id) |
+| `plc_id` | str | Identificador en la API y el WebSocket. Vacío = la IP |
 | `rack`, `slot` | int | S7comm. Slot 1 en S7-1200/1500, 2 en S7-300 |
 | `s7_tags` | str | S7comm, obligatorio. Una línea por tag: `nombre;DB1;offset;TIPO` |
 | `usuario`, `password` | str | OPC UA con autenticación (opcional) |

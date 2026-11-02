@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Pruebas de punta a punta de la API REST y el WebSocket con un driver falso."""
 import json
+import time
 
 from tests.conftest import API_KEY, esperar, plc_conectado
 from tests.fake_driver import TAGS, FakeDriver
@@ -32,11 +33,12 @@ def test_api_key_obligatoria_para_modificar(cliente):
 
 
 def test_alta_tags_y_baja(cliente):
-    plc_id = _alta(cliente, nombre="Linea 1")
-    assert plc_id == "Linea_1"
+    plc_id = _alta(cliente, nombre="SIMATIC.S7-1500.OPC-UAServer:PLC_1", plc_id="Linea 1")
+    assert plc_id == "Linea_1"          # plc_id explícito, saneado
 
     plcs = cliente.get("/plcs").json()
     assert plcs["ids"] == ["Linea_1"]
+    assert plcs["plcs"][0]["nombre"].startswith("SIMATIC")   # informativo, no es el id
     assert plcs["plcs"][0]["modelo"].startswith("CPU 1516")
     assert plcs["plcs"][0]["transporte"] == "opcua"
     assert "password" not in plcs["plcs"][0]
@@ -60,6 +62,34 @@ def test_alta_tags_y_baja(cliente):
 
     acciones = [e["accion"] for e in cliente.get("/auditoria").json()["eventos"]]
     assert "plc.alta" in acciones and "plc.baja" in acciones
+
+
+def test_plc_id_por_defecto_es_la_ip(cliente):
+    plc_id = _alta(cliente, host="192.168.0.44", nombre="SIMATIC.S7-1500.OPC-UAServer:PLC_1")
+    assert plc_id == "192.168.0.44"
+
+
+def test_intervalos_por_variable(cliente):
+    plc_id = _alta(cliente)
+    r = cliente.get(f"/plcs/{plc_id}/intervalos").json()
+    assert r["intervalos"] == {} and r["por_defecto_ms"] == 1000
+    r = cliente.put(f"/plcs/{plc_id}/intervalos",
+                    json={"intervalos": {"DB_Datos.temperatura": 4000, "*": 2000}})
+    assert r.status_code == 200, r.text
+    assert r.json()["aplicado_en_caliente"] is True
+    assert r.json()["aplicados"]["DB_Datos.temperatura"] == 4000
+    assert r.json()["aplicados"]["DB_Datos.marcha"] == 2000
+    # Un tag que no existe se acepta pero se avisa.
+    r = cliente.put(f"/plcs/{plc_id}/intervalos", json={"intervalos": {"no.existe": 500}}).json()
+    assert r["tags_desconocidos"] == ["no.existe"]
+    # Fuera de rango -> 400.
+    assert cliente.put(f"/plcs/{plc_id}/intervalos", json={"intervalos": {"DB_Datos.marcha": 10}}).status_code == 400
+    # null devuelve el tag al valor por defecto; se persiste en intervalos.json.
+    r = cliente.put(f"/plcs/{plc_id}/intervalos", json={"intervalos": {"DB_Datos.temperatura": None}}).json()
+    assert "DB_Datos.temperatura" not in r["intervalos"] and r["intervalos"]["*"] == 2000
+    h = next(p for p in cliente.get("/health").json()["plcs"] if p["plc"] == plc_id)
+    assert h["sampling_interval_ms"] == 2000
+    assert cliente.delete(f"/plcs/{plc_id}/intervalos").json()["intervalos"] == {}
 
 
 def test_persistencia_en_disco(cliente, tmp_path):
@@ -220,3 +250,104 @@ def test_reconexion_tras_fallo(cliente):
     assert esperar(lambda: plc_conectado(cliente, plc_id), timeout=8)
     h = next(p for p in cliente.get("/health").json()["plcs"] if p["plc"] == plc_id)
     assert h["reconexiones"] >= 1 and h["ultimo_error"] == ""
+
+
+# ====================================================================== #
+# Base de datos, historizador, grabaciones y Excel (sin SQL Server)
+# ====================================================================== #
+def test_db_sin_configurar(cliente):
+    r = cliente.get("/db/conexion").json()
+    assert r["configurada"] is False and r["estado"] == "sin_configurar"
+    assert cliente.get("/usuarios").status_code == 503          # la BD no está: 503, no 500
+    assert cliente.get("/db/tablas").status_code == 503
+    assert cliente.get("/export/excel").status_code == 503
+    assert cliente.post("/historico/iniciar", json={"id_usuario": 1}).status_code == 503
+    # Probar/guardar contra un host inexistente devuelve 502 con el motivo.
+    r = cliente.post("/db/conexion/probar", json={"host": "127.0.0.1", "port": 1, "password": "x", "login_timeout": 1})
+    assert r.status_code == 502
+    assert cliente.post("/db/conexion", json={"host": "x"}, headers={"X-API-Key": "mala"}).status_code == 401
+
+
+def test_historico_configuracion(cliente, tmp_path):
+    plc_id = _alta(cliente)
+    cand = cliente.get("/historico/candidatos", params={"plc": plc_id}).json()
+    assert cand["num"] == 3 and cand["items"][0]["historizando"] is False
+    assert cand["items"][0]["sugerencia"] == {"maquina": plc_id, "variable": "temperatura"}
+
+    r = cliente.put("/historico/tags", json={"tags": [
+        {"plc_id": plc_id, "tag": "DB_Datos.temperatura", "maquina": "Linea 1", "unidad": "°C"},
+        {"plc_id": plc_id, "tag": "DB_Datos.temperatura"},          # duplicado: se ignora
+        {"plc_id": plc_id, "tag": "DB_Datos.marcha", "activo": False}]})
+    assert r.status_code == 200 and r.json()["num_tags"] == 2
+    e = cliente.get("/historico").json()
+    assert e["num_tags"] == 1 and e["activo"] is False                   # solo 1 activo
+    assert e["tags"][0]["variable"] == "temperatura" and e["tags"][0]["maquina"] == "Linea 1"
+    assert cliente.get("/historico/candidatos").json()["items"][0]["historizando"] is True
+
+    r = cliente.post("/historico/tags", json={"tags": [{"plc_id": plc_id, "tag": "DB_Datos.marcha", "activo": True}]})
+    assert r.json()["num_tags"] == 2 and cliente.get("/historico").json()["num_tags"] == 2
+    assert cliente.delete(f"/historico/tags/{plc_id}/DB_Datos.marcha").json()["ok"]
+    assert cliente.delete(f"/historico/tags/{plc_id}/DB_Datos.marcha").status_code == 404
+
+    r = cliente.put("/historico/config", json={"modo": "muestreo", "intervalo_ms": 500})
+    assert r.json()["modo"] == "muestreo" and r.json()["intervalo_ms"] == 500
+    assert cliente.put("/historico/config", json={"modo": "raro"}).status_code == 400
+    import json
+    guardado = json.loads((tmp_path / "datos" / "historizador.json").read_text("utf-8"))
+    assert guardado["modo"] == "muestreo" and len(guardado["tags"]) == 1
+
+
+def test_grabacion_en_vivo_a_excel(cliente, tmp_path):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    plc_id = _alta(cliente)
+    assert cliente.post("/export/grabaciones", json={"tags": []}).status_code == 422
+    r = cliente.post("/export/grabaciones", json={
+        "nombre": "ensayo 1", "intervalo_ms": 100, "modo": "muestreo",
+        "tags": [{"plc_id": plc_id, "tag": "DB_Datos.temperatura", "maquina": "Linea 1", "unidad": "°C"},
+                 {"plc_id": plc_id, "tag": "DB_Datos.marcha"}]})
+    assert r.status_code == 201, r.text
+    gid = r.json()["id"]
+    # Cambios "del PLC" por el mismo camino que el WebSocket.
+    for v in (21.0, 22.0, 23.0):
+        cliente.portal.call(FakeDriver.ultimo.simular, NODO_TEMP, v)
+        time.sleep(0.15)
+    g = cliente.get(f"/export/grabaciones/{gid}").json()
+    assert g["estado"] == "grabando" and g["muestras"] >= 4
+    # Descarga en curso (instantánea).
+    r = cliente.get(f"/export/grabaciones/{gid}/excel")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.openxmlformats")
+    assert "attachment" in r.headers["content-disposition"]
+
+    g = cliente.post(f"/export/grabaciones/{gid}/detener").json()
+    assert g["estado"] == "detenida" and g["fichero"].startswith("grabacion_") and g["fichero"].endswith("ensayo_1.xlsx")
+    assert (tmp_path / "datos" / "exportaciones" / g["fichero"]).is_file()
+
+    r = cliente.get(f"/export/grabaciones/{gid}/excel", params={"guardar_en": str(tmp_path / "otra")})
+    assert r.status_code == 200 and (tmp_path / "otra" / g["fichero"]).is_file()
+    wb = load_workbook(BytesIO(r.content))
+    assert wb["Datos"]["B1"].value == "Linea 1 · temperatura (°C)" and wb["Datos"]["C1"].value == f"{plc_id} · marcha"
+    assert wb["Datos"].max_row >= 5 and wb["Datos"]["B2"].value in (20.0, 21.0, 22.0, 23.0)
+
+    lista = cliente.get("/export/grabaciones").json()["items"]
+    assert lista[0]["id"] == gid
+    fich = cliente.get("/export/ficheros").json()
+    assert fich["items"][0]["nombre"] == g["fichero"]
+    assert cliente.get(f"/export/ficheros/{g['fichero']}").status_code == 200
+    assert cliente.get("/export/ficheros/../plcs.json").status_code in (404, 400)
+    assert cliente.delete(f"/export/grabaciones/{gid}").json()["ok"]
+    assert not (tmp_path / "datos" / "exportaciones" / g["fichero"]).exists()
+
+
+def test_openapi_se_genera_con_todos_los_endpoints(cliente):
+    r = cliente.get("/openapi.json")
+    assert r.status_code == 200
+    rutas = set(r.json()["paths"])
+    for esperada in ("/db/conexion", "/db/conexion/probar", "/usuarios", "/usuarios/{id_}", "/turnos",
+                     "/turnos/{id_}/cerrar", "/plc-vr", "/plc-vr/lote", "/plc-vr/ultimos", "/vr-maquina/{id_}",
+                     "/historico", "/historico/tags", "/historico/iniciar", "/export/excel",
+                     "/export/grabaciones", "/plcs/{plc_id}/intervalos"):
+        assert esperada in rutas, esperada
+    assert cliente.get("/docs").status_code == 200

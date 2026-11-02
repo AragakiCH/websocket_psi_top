@@ -43,7 +43,7 @@ class SubscriptionHandler:
                  plc_id: str, endpoint: str = "", plc_nombre: str = "",
                  transporte: str = "opcua",
                  snapshot_global: Optional[Callable[[], dict]] = None,
-                 tags_store=None) -> None:
+                 tags_store=None, intervalos: Optional[Dict[str, int]] = None) -> None:
         self._driver = driver
         self._manager = manager
         self._settings = settings
@@ -63,6 +63,8 @@ class SubscriptionHandler:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("[%s] No se pudo cargar el catálogo de tags: %s", plc_id, exc)
         self._avisado_conectado: bool = False
+        # Periodo de muestreo por tag ({full_name|"*": ms}); ver IntervalosStore.
+        self._intervalos: Dict[str, int] = dict(intervalos or {})
 
         self._running: bool = False
         self._supervisor_task: Optional[asyncio.Task] = None
@@ -193,10 +195,11 @@ class SubscriptionHandler:
             "ultimo_error": self.ultimo_error,
             "reconexiones": self.reconexiones,
             "mensajes_emitidos": self.mensajes_emitidos,
-            "sampling_interval_ms": (self._settings.s7_poll_interval_ms
-                                     if self.transporte == "s7comm"
-                                     else self._settings.sampling_interval_ms),
+            "sampling_interval_ms": int(self._intervalos.get("*") or (
+                self._settings.s7_poll_interval_ms if self.transporte == "s7comm"
+                else self._settings.sampling_interval_ms)),
             "publishing_interval_ms": self._settings.publishing_interval_ms,
+            "intervalos_personalizados": sum(1 for k in self._intervalos if k != "*"),
         }
 
     # ------------------------------------------------------------------ #
@@ -238,6 +241,45 @@ class SubscriptionHandler:
 
     def num_tags(self) -> int:
         return len(self._tags)
+
+    # ------------------------------------------------------------------ #
+    # Intervalos por variable
+    # ------------------------------------------------------------------ #
+    def _intervalos_por_nodeid(self) -> Dict[str, int]:
+        """El driver trabaja con node_id; la API y el fichero, con full_name."""
+        salida: Dict[str, int] = {}
+        for t in self._tags:
+            ms = self._intervalos.get(t.full_name)
+            if ms is not None:
+                salida[t.node_id] = int(ms)
+        if "*" in self._intervalos:
+            salida["*"] = int(self._intervalos["*"])
+        return salida
+
+    @property
+    def intervalos(self) -> Dict[str, int]:
+        return dict(self._intervalos)
+
+    def intervalos_aplicados(self) -> Dict[str, int]:
+        """Lo que el driver está usando AHORA por tag (vacío si no está suscrito)."""
+        return dict(getattr(self._driver, "intervalos_aplicados", {}) or {})
+
+    async def aplicar_intervalos(self, intervalos: Dict[str, int]) -> dict:
+        """
+        Cambia los periodos en caliente: se recrea la subscription (OPC UA)
+        o el bucle de polling (S7comm) sin tirar la conexión. Si el PLC no
+        está conectado, quedan guardados y se aplican al conectar.
+        """
+        self._intervalos = dict(intervalos or {})
+        desconocidos = [k for k in self._intervalos if k != "*" and self.buscar_tag(k) is None]
+        aplicado = False
+        if self._en_linea() and self._tags:
+            await self._driver.subscribe(self._tags, self.on_data_change, self._intervalos_por_nodeid())
+            self._ultimo_dato_sub = time.monotonic()
+            aplicado = True
+            self._log(logging.INFO, "Intervalos aplicados en caliente: %s", self.intervalos_aplicados())
+        return {"aplicado_en_caliente": aplicado, "tags_desconocidos": desconocidos,
+                "intervalos": self.intervalos, "aplicados": self.intervalos_aplicados()}
 
     def _en_linea(self) -> bool:
         return self._driver.is_connected() and self.estado_conexion != "reconectando"
@@ -308,7 +350,7 @@ class SubscriptionHandler:
         self._fijar_catalogo(await self._driver.browse_tags())
         self._log(logging.INFO, "Catálogo: %d tags.", len(self._tags))
 
-        await self._driver.subscribe(self._tags, self.on_data_change)
+        await self._driver.subscribe(self._tags, self.on_data_change, self._intervalos_por_nodeid())
         self._ultimo_dato_sub = time.monotonic()
         self._ultima_vuelta = self._ultimo_dato_sub
         self._cambios_sin_sub = 0
@@ -378,9 +420,14 @@ class SubscriptionHandler:
             self._log(logging.DEBUG, "Reconciliación sin lectura: %s", exc)
             return
 
+        # Un tag con periodo propio mayor que el del watchdog va "retrasado" a
+        # propósito: contrastarlo lo haría parecer un fallo de la subscription
+        # y, peor, lo difundiría cada vuelta saltándose su periodo.
+        aplicados = self.intervalos_aplicados()
+        tope_ms = self._settings.healthcheck_interval * 1000
         diferencias = 0
         for info, tv in zip(self._tags, leidos):
-            if tv is None:
+            if tv is None or aplicados.get(info.full_name, 0) > tope_ms:
                 continue
             previo = self._snapshot.get(info.full_name)
             if previo is not None and previo.value == tv.value:
@@ -402,5 +449,5 @@ class SubscriptionHandler:
                   "el servidor la dio por caducada" if not viva
                   else f"{self._cambios_sin_sub} cambios solo vistos por lectura directa")
         self._cambios_sin_sub = 0
-        await self._driver.subscribe(self._tags, self.on_data_change)
+        await self._driver.subscribe(self._tags, self.on_data_change, self._intervalos_por_nodeid())
         self._ultimo_dato_sub = time.monotonic()

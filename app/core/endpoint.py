@@ -31,11 +31,12 @@ class EndpointPlc:
     s7_tags: str = ""          # solo s7comm: "nombre;DB1;offset;TIPO" por línea
     usuario: str = ""          # solo opcua con autenticación (opcional)
     password: str = ""         # solo opcua con autenticación (opcional)
+    plc_id: str = ""           # identificador elegido por el usuario; vacío = la IP (host)
 
     def publico(self) -> dict:
         """Representación sin contraseña, para la API."""
         return {
-            "endpoint": self.endpoint, "host": self.host, "port": self.port,
+            "plc_id": self.plc_id, "endpoint": self.endpoint, "host": self.host, "port": self.port,
             "nombre": self.nombre, "origen": self.origen,
             "transporte": self.transporte, "rack": self.rack, "slot": self.slot,
             "s7_tags": self.s7_tags, "usuario": self.usuario,
@@ -61,9 +62,13 @@ def puerto_de(texto: str, por_defecto: int) -> int:
 def plc_id_desde(ep: EndpointPlc, usados: set) -> str:
     """
     Identificador de PLC estable y único.
-    Prioridad: nombre de aplicación saneado -> host. Sufijo si colisiona.
+
+    Por defecto es la IP (host): es corta, no cambia y es lo que la gente
+    reconoce. El `nombre` (p. ej. el ApplicationName del servidor OPC UA,
+    "SIMATIC.S7-1500.OPC-UAServer:PLC_1") queda como dato informativo. Solo
+    si el usuario indica `plc_id` al dar de alta se usa ese. Sufijo si colisiona.
     """
-    base = (ep.nombre or "").strip() or ep.host
+    base = (ep.plc_id or "").strip() or ep.host
     base = re.sub(r"[^A-Za-z0-9_.\-]", "_", base)
     plc_id = base
     i = 2

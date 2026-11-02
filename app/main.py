@@ -26,13 +26,35 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import __version__
-from app.api import escritura_routes, plc_routes, siemens_routes, websocket_routes
+from app.api import (
+    crud_routes,
+    db_routes,
+    escritura_routes,
+    export_routes,
+    historico_routes,
+    plc_routes,
+    siemens_routes,
+    websocket_routes,
+)
 from app.config.rutas import describir, resolver_carpeta_datos
 from app.config.settings import get_settings
 from app.core.auditoria import Auditoria
 from app.core.connection_manager import ConnectionManager
+from app.core.grabador import Grabador
+from app.core.historizador import Historizador
 from app.core.plc_manager import PlcManager
+from app.db.conexion import ConexionDb, ConfigDb
+from app.db.repositorios import PlcVrRepo, TurnosRepo, UsuariosRepo
 from app.stores.escritura_store import EscrituraStore
+
+
+class Repos:
+    """Los repositorios de la base de datos, juntos para inyectarlos en app.state."""
+
+    def __init__(self, db: ConexionDb) -> None:
+        self.usuarios = UsuariosRepo(db)
+        self.turnos = TurnosRepo(db)
+        self.plc_vr = PlcVrRepo(db)
 
 
 def configurar_logging(nivel: str) -> None:
@@ -63,12 +85,30 @@ async def lifespan(app: FastAPI):
     escritura_store = EscrituraStore(carpeta)
     auditoria = Auditoria(carpeta)
 
+    # Base de datos: la conexión vive aquí y se reconecta sola.
+    db = ConexionDb(carpeta, healthcheck_interval=settings.db_healthcheck_interval)
+    if db.config is None and settings.db_host:
+        # Primer arranque con PLC_DB_HOST en el .env: se adopta como configuración inicial.
+        db.config = ConfigDb(host=settings.db_host, port=settings.db_port, database=settings.db_name,
+                             usuario=settings.db_user, password=settings.db_password)
+        db._guardar(db.config)
+        db.estado = "desconectada"
+    repos = Repos(db)
+    historizador = Historizador(carpeta, manager, repos.plc_vr, repos.turnos, repos.usuarios,
+                                snapshot_fn=plc_manager.build_snapshot_message)
+    carpeta_export = Path(settings.export_dir) if settings.export_dir else carpeta / "exportaciones"
+    grabador = Grabador(manager, carpeta_export, snapshot_fn=plc_manager.build_snapshot_message)
+
     app.state.settings = settings
     app.state.carpeta_datos = carpeta
     app.state.manager = manager
     app.state.plc_manager = plc_manager
     app.state.escritura_store = escritura_store
     app.state.auditoria = auditoria
+    app.state.db = db
+    app.state.repos = repos
+    app.state.historizador = historizador
+    app.state.grabador = grabador
 
     logger.info("=== PSI Top · backend Siemens (OPC UA + S7comm) v%s ===", __version__)
     logger.info("Datos en: %s | API key: %s | autostart=%s",
@@ -80,12 +120,21 @@ async def lifespan(app: FastAPI):
     # Los supervisores corren en segundo plano: la API arranca aunque ningún
     # PLC esté disponible todavía.
     await plc_manager.start()
+    await db.start()
+    await historizador.start()
+    await grabador.start()
+    logger.info("BD: %s | historizador: %s | exportaciones en %s",
+                db.estado, "activo" if historizador.activo else "en pausa", carpeta_export)
     try:
         yield
     finally:
         logger.info("=== Apagando servicio: cierre limpio ===")
         auditoria.registrar("servicio.parada")
+        # Primero quienes CONSUMEN el flujo (vuelcan lo pendiente), luego los PLCs, luego la BD.
+        await grabador.stop()
+        await historizador.stop()
         await plc_manager.stop()
+        await db.stop()
         auditoria.stop()
 
 
@@ -129,7 +178,17 @@ Si el mensaje trae `tag`, es un cambio de valor; si no, es de control.
 Comandos del cliente: `{"tipo":"ping"}`, `{"tipo":"snapshot"}`,
 `{"tipo":"write","plc_id":"...","tag":"...","valor":...}` (requiere `?api_key=`).
 
-Documentación completa en la carpeta `docs/` del proyecto.
+## Base de datos, histórico y Excel
+
+| Qué | Dónde |
+|---|---|
+| Conexión con SQL Server (vive en el backend, reconecta sola) | `POST /db/conexion` · `GET /db/conexion` |
+| CRUD de `Usuarios`, `Turnos`, `Plc_VR`, `VR_maquina` | `/usuarios` · `/turnos` · `/plc-vr` · `/vr-maquina` |
+| Guardar tags del WebSocket en `Plc_VR` + `VR_maquina` | `PUT /historico/tags` → `POST /historico/iniciar` |
+| Excel del histórico o de una grabación en vivo | `GET /export/excel` · `POST /export/grabaciones` |
+| Periodo de muestreo por variable | `PUT /plcs/{id}/intervalos` |
+
+Documentación completa en la carpeta `docs/` del proyecto (`API.md`, `API_DB.md`, `HISTORICO.md`).
 """
 
 app = FastAPI(
@@ -151,6 +210,10 @@ app.add_middleware(
 app.include_router(plc_routes.router)
 app.include_router(siemens_routes.router)
 app.include_router(escritura_routes.router)
+app.include_router(db_routes.router)
+app.include_router(crud_routes.router)
+app.include_router(historico_routes.router)
+app.include_router(export_routes.router)
 app.include_router(websocket_routes.router, tags=["WebSocket"])
 
 
@@ -161,7 +224,8 @@ async def root():
         "version": __version__,
         "docs": "/docs",
         "endpoints": ["/health", "/plcs", "/tags", "/browse", "/siemens/identificar",
-                      "/siemens/importar", "/escritura", "/ws"],
+                      "/siemens/importar", "/escritura", "/ws", "/db/conexion", "/usuarios", "/turnos",
+                      "/plc-vr", "/vr-maquina", "/historico", "/export/excel", "/export/grabaciones"],
     })
 
 
@@ -172,6 +236,8 @@ async def sistema():
         "version": __version__,
         "datos": describir(app.state.carpeta_datos),
         "api_key_activa": bool(s.api_key),
+        "base_de_datos": app.state.db.publico() if hasattr(app.state, "db") else None,
+        "historizador": app.state.historizador.estado() if hasattr(app.state, "historizador") else None,
         "autostart_plcs": s.autostart_plcs,
         "siemens_transporte_por_defecto": s.siemens_transporte,
         "intervalos": {

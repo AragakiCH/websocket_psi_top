@@ -51,7 +51,13 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.config.settings import Settings
 from app.drivers.escritura import convertir
-from app.drivers.plc_driver import DataChangeCallback, PlcDriver, TagInfo, TagValue
+from app.drivers.plc_driver import (
+    DataChangeCallback,
+    PlcDriver,
+    TagInfo,
+    TagValue,
+    agrupar_por_intervalo,
+)
 
 logger = logging.getLogger("s7comm_driver")
 
@@ -372,6 +378,7 @@ class S7CommDriver(PlcDriver):
         self._tarea_polling: Optional[asyncio.Task] = None
         self.modelo: str = ""
         self.info_plc: dict = {}
+        self.intervalos_aplicados: Dict[str, int] = {}
 
         self._tags_s7: Dict[str, TagS7] = {}      # node_id -> TagS7
         self.tag_por_nodeid: Dict[str, TagInfo] = {}
@@ -545,33 +552,48 @@ class S7CommDriver(PlcDriver):
     # ================================================================== #
     # Tiempo real: polling
     # ================================================================== #
-    async def subscribe(self, tags: List[TagInfo], callback: DataChangeCallback) -> None:
+    async def subscribe(self, tags: List[TagInfo], callback: DataChangeCallback,
+                        intervalos: Optional[Dict[str, int]] = None) -> None:
         if self._cli is None:
             raise RuntimeError("subscribe llamado sin conexión activa.")
         await self._detener_lectura()
         self._callback = callback
+        grupos = agrupar_por_intervalo(tags, intervalos, self._settings.s7_poll_interval_ms, minimo=50)
+        self.intervalos_aplicados = {t.full_name: ms for ms, lista in grupos.items() for t in lista}
         await self._leer_y_emitir(tags, solo_cambios=False)
-        self._tarea_polling = asyncio.create_task(self._bucle_polling(tags))
+        self._tarea_polling = asyncio.create_task(self._bucle_polling(grupos))
+        logger.info("S7comm %s: polling en %d grupo(s) %s ms.", self._host, len(grupos), sorted(grupos))
 
-    async def _bucle_polling(self, tags: List[TagInfo]) -> None:
-        intervalo = max(50, int(self._settings.s7_poll_interval_ms))
+    async def _bucle_polling(self, grupos: Dict[int, List[TagInfo]]) -> None:
+        """
+        Cada grupo de tags tiene su periodo. En cada vuelta se leen SOLO los
+        grupos que han vencido (una lectura por DB, en bloque) y se duerme
+        hasta el vencimiento más próximo.
+        """
+        ahora = time.monotonic()
+        vence = {ms: ahora for ms in grupos}
         fallos = 0
         try:
             while self._connected:
-                t0 = time.monotonic()
-                try:
-                    await self._leer_y_emitir(tags, solo_cambios=True)
-                    fallos = 0
-                except Exception as exc:  # noqa: BLE001
-                    fallos += 1
-                    logger.warning("S7comm %s: fallo de lectura (%d): %s", self._host, fallos, exc)
-                    if fallos >= 3:
-                        # Tres fallos seguidos: se da la conexión por caída y
-                        # el watchdog del handler reconecta con backoff.
-                        self._connected = False
-                        return
-                resto = intervalo / 1000.0 - (time.monotonic() - t0)
-                await asyncio.sleep(resto if resto > 0 else 0.01)
+                t = time.monotonic()
+                debidos = [ms for ms, v in vence.items() if v <= t + 0.005]
+                if debidos:
+                    tags = [tag for ms in debidos for tag in grupos[ms]]
+                    try:
+                        await self._leer_y_emitir(tags, solo_cambios=True)
+                        fallos = 0
+                    except Exception as exc:  # noqa: BLE001
+                        fallos += 1
+                        logger.warning("S7comm %s: fallo de lectura (%d): %s", self._host, fallos, exc)
+                        if fallos >= 3:
+                            # Tres fallos seguidos: se da la conexión por caída y
+                            # el watchdog del handler reconecta con backoff.
+                            self._connected = False
+                            return
+                    for ms in debidos:
+                        vence[ms] = t + ms / 1000.0
+                siguiente = min(vence.values()) - time.monotonic()
+                await asyncio.sleep(siguiente if siguiente > 0 else 0.005)
         except asyncio.CancelledError:
             pass
 

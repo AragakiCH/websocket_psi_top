@@ -17,4 +17,4 @@ exclude = ["venv", ".venv", "datos", "build", "dist"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B"]
-ignore = ["E501", "E741", "B008", "B904", "B905"]
+ignore = ["E501", "E701", "E702", "E741", "B008", "B904", "B905"]
