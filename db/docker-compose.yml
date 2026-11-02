@@ -54,6 +54,11 @@ services:
       psi_top_db:
         condition: service_healthy
     restart: "no"
+    # Como root: la imagen corre por defecto como `mssql` (uid 10001), que no
+    # puede leer ficheros subidos al NAS por un usuario normal ("Permission
+    # denied" al abrir /init/init.sh). Este contenedor solo lanza sqlcmd
+    # contra psi_top_db; no toca los datos del motor.
+    user: "0:0"
     environment:
       <<: *passwords
       DB_HOST: psi_top_db
