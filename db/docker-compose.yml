@@ -6,8 +6,11 @@
 #  mayúsculas, minúsculas, números y símbolos; si no, el motor NO arranca
 #  y el log dice "The password does not meet SQL Server password policy".
 #
-#  Los scripts de /init tienen que estar en el NAS en la ruta indicada en
-#  RUTA_INIT (ver README.md: subir la carpeta db/init con File Station).
+#  Los scripts (init.sh, 01_schema.sql) están en el NAS en:
+#      /share/Public/Images-containers/psi_top_db
+#  En QNAP /share/Public es un enlace a /share/CACHEDEV1_DATA/Public; el
+#  volumen usa la ruta REAL (CACHEDEV1_DATA) porque es la que Docker
+#  monta sin ambigüedad. Comprobar por SSH:  readlink -f /share/Public
 #
 #  Servicios:
 #    psi_top_db       el motor, puerto 1435 del NAS -> 1433 del contenedor
@@ -55,9 +58,8 @@ services:
       <<: *passwords
       DB_HOST: psi_top_db
     volumes:
-      # RUTA_INIT: carpeta del NAS con 01_schema.sql e init.sh (subida con
-      # File Station). Ajusta si la pusiste en otro share.
-      - /share/Container/psi_top_db/init:/init:ro
+      # Carpeta del NAS con init.sh y 01_schema.sql (ver cabecera).
+      - /share/CACHEDEV1_DATA/Public/Images-containers/psi_top_db:/init:ro
     entrypoint: ["/bin/bash", "/init/init.sh"]
 
 volumes:
