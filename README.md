@@ -21,7 +21,8 @@ driver, su supervisor y su reconexión. Un PLC caído no afecta a los demás.
 
 ## Instalación (venv)
 
-Requisitos: **Python 3.10 – 3.13** (probado con 3.11 y 3.13). Nada más:
+Requisitos: **Python 3.10 – 3.13** (probado con 3.11 y 3.13; **3.14 todavía no**: pydantic-core
+no tiene binarios y pip intentaría compilarlo). Nada más:
 `python-snap7` 3.x trae la librería nativa dentro del wheel.
 
 **Windows**

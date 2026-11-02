@@ -7,12 +7,26 @@ REM ==========================================================================
 setlocal
 cd /d "%~dp0\.."
 
+REM Python 3.10-3.13. Se prefiere la mas reciente SOPORTADA: 3.14 aun no tiene
+REM wheels de pydantic-core y pip intentaria compilarlo con Rust (falla).
 set PY=
-where py >nul 2>nul && set PY=py -3
-if "%PY%"=="" ( where python >nul 2>nul && set PY=python )
+for %%v in (3.13 3.12 3.11 3.10) do (
+    if "!PY!"=="" (
+        py -%%v --version >nul 2>nul && set PY=py -%%v
+    )
+)
 if "%PY%"=="" (
-    echo [ERROR] No se encontro Python. Instala Python 3.10-3.13 desde https://www.python.org
+    where python >nul 2>nul && set PY=python
+)
+if "%PY%"=="" (
+    echo [ERROR] No se encontro Python 3.10-3.13. Instala Python 3.12 desde https://www.python.org
     echo         y marca "Add python.exe to PATH" en el instalador.
+    exit /b 1
+)
+for /f "tokens=2" %%v in ('%PY% --version 2^>^&1') do set PYVER=%%v
+echo %PYVER% | findstr /b "3.14 3.15" >nul && (
+    echo [ERROR] Se detecto Python %PYVER%: todavia no hay paquetes compilados para esa version.
+    echo         Instala Python 3.12 o 3.13 y vuelve a ejecutar este script.
     exit /b 1
 )
 
