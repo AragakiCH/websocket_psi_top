@@ -26,7 +26,7 @@ done
 
 for f in /init/*.sql; do
     echo "==> Aplicando $(basename "$f")"
-    $SQLCMD -S "$HOST" -U sa -P "$MSSQL_SA_PASSWORD" -C -b -i "$f"
+    $SQLCMD -S "$HOST" -U sa -P "$MSSQL_SA_PASSWORD" -C -I -b -i "$f"
 done
 
 echo "==> Comprobación final"

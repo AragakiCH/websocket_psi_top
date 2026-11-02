@@ -14,6 +14,11 @@
 --  No se crea ningún login ni usuario: por ahora solo existe `sa`.
 -- =====================================================================
 SET NOCOUNT ON;
+-- sqlcmd arranca con QUOTED_IDENTIFIER OFF, y los índices filtrados (y
+-- cualquier índice sobre columnas calculadas) exigen ON: sin esto falla con
+-- "Msg 1934 ... SET options have incorrect settings". Persisten en la sesión.
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
 GO
 
 IF DB_ID(N'psi_top') IS NULL
@@ -66,10 +71,14 @@ BEGIN
         CONSTRAINT CK_Turnos_fin CHECK (fin IS NULL OR fin >= inicio),
         CONSTRAINT CK_Turnos_estado CHECK (estado IN (N'abierto', N'cerrado', N'anulado'))
     );
-    CREATE INDEX IX_Turnos_usuario ON dbo.Turnos (id_usuario, inicio DESC);
-    CREATE UNIQUE INDEX UX_Turnos_excel ON dbo.Turnos (id_turnos_excel) WHERE id_turnos_excel IS NOT NULL;
     PRINT 'Tabla Turnos creada.';
 END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Turnos_usuario' AND object_id = OBJECT_ID(N'dbo.Turnos'))
+    CREATE INDEX IX_Turnos_usuario ON dbo.Turnos (id_usuario, inicio DESC);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_Turnos_excel' AND object_id = OBJECT_ID(N'dbo.Turnos'))
+    CREATE UNIQUE INDEX UX_Turnos_excel ON dbo.Turnos (id_turnos_excel) WHERE id_turnos_excel IS NOT NULL;
 GO
 
 -- ---------------------------------------------------------------------
@@ -91,11 +100,17 @@ BEGIN
         CONSTRAINT FK_PlcVR_Usuarios FOREIGN KEY (id_usuario) REFERENCES dbo.Usuarios (id),
         CONSTRAINT FK_PlcVR_Turnos   FOREIGN KEY (id_turnos)  REFERENCES dbo.Turnos (id)
     );
-    CREATE INDEX IX_PlcVR_maquina_variable_fecha ON dbo.Plc_VR (maquina, variable, fecha_hora DESC);
-    CREATE INDEX IX_PlcVR_turno   ON dbo.Plc_VR (id_turnos);
-    CREATE INDEX IX_PlcVR_usuario ON dbo.Plc_VR (id_usuario);
     PRINT 'Tabla Plc_VR creada.';
 END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PlcVR_maquina_variable_fecha' AND object_id = OBJECT_ID(N'dbo.Plc_VR'))
+    CREATE INDEX IX_PlcVR_maquina_variable_fecha ON dbo.Plc_VR (maquina, variable, fecha_hora DESC);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PlcVR_turno' AND object_id = OBJECT_ID(N'dbo.Plc_VR'))
+    CREATE INDEX IX_PlcVR_turno   ON dbo.Plc_VR (id_turnos);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PlcVR_usuario' AND object_id = OBJECT_ID(N'dbo.Plc_VR'))
+    CREATE INDEX IX_PlcVR_usuario ON dbo.Plc_VR (id_usuario);
 GO
 
 -- ---------------------------------------------------------------------
@@ -112,10 +127,14 @@ BEGIN
         CONSTRAINT PK_VR_maquina PRIMARY KEY CLUSTERED (id),
         CONSTRAINT FK_VRmaquina_PlcVR FOREIGN KEY (id_plc_VR) REFERENCES dbo.Plc_VR (id) ON DELETE CASCADE
     );
-    CREATE INDEX IX_VRmaquina_plcvr ON dbo.VR_maquina (id_plc_VR);
-    CREATE INDEX IX_VRmaquina_tag   ON dbo.VR_maquina (tag_plc);
     PRINT 'Tabla VR_maquina creada.';
 END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_VRmaquina_plcvr' AND object_id = OBJECT_ID(N'dbo.VR_maquina'))
+    CREATE INDEX IX_VRmaquina_plcvr ON dbo.VR_maquina (id_plc_VR);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_VRmaquina_tag' AND object_id = OBJECT_ID(N'dbo.VR_maquina'))
+    CREATE INDEX IX_VRmaquina_tag   ON dbo.VR_maquina (tag_plc);
 GO
 
 PRINT 'Esquema psi_top listo.';
