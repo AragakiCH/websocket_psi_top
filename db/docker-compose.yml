@@ -21,7 +21,7 @@
 # =====================================================================
 
 x-passwords: &passwords
-  MSSQL_SA_PASSWORD: "CambiaEsta_SA_2026!"     # <-- contraseña de `sa` (única cuenta por ahora)
+  MSSQL_SA_PASSWORD: "Saipem2026"     # <-- contraseña de `sa` (única cuenta por ahora)
 
 services:
   psi_top_db:
