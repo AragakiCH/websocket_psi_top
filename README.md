@@ -138,7 +138,7 @@ app/
     db_routes.py            /db/conexion (vive en el backend) /db/tablas
     crud_routes.py          /usuarios /turnos /plc-vr /vr-maquina
     historico_routes.py     /historico (qué tags se guardan en la BD, iniciar/detener)
-    export_routes.py        /export/excel /export/grabaciones /export/ficheros
+    export_routes.py        /export/variables /export/excel (elegir variables o todo) /export/grabaciones /export/ficheros
     siemens_routes.py       /siemens/identificar /sondear-dbs /importar /validar-tags
     escritura_routes.py     /escritura y /escritura/permitidos
     websocket_routes.py     /ws

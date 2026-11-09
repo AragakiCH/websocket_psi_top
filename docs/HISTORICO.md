@@ -20,7 +20,11 @@ curl -X PUT http://NAS:8000/historico/tags -H "X-API-Key: K" -H "Content-Type: a
   {"plc_id":"192.168.0.1","tag":"DB_Datos.temperatura","maquina":"Linea 1","variable":"temperatura","unidad":"°C"},
   {"plc_id":"192.168.0.1","tag":"DB_Datos.presion","maquina":"Linea 1","variable":"presion","unidad":"bar"}]}'
 
-# 3) Empezar: usuario al que se atribuye y turno (si no se indica, se abre uno)
+# 3) Empezar. Usuario y turno son OPCIONALES: sin ellos las lecturas se guardan
+#    con id_usuario e id_turnos NULL (útil mientras no se usen usuarios).
+curl -X POST http://NAS:8000/historico/iniciar -H "X-API-Key: K" -H "Content-Type: application/json" -d '{}'
+
+#    Con usuario y turno (si el usuario no tiene turno abierto, se abre "Mañana"):
 curl -X POST http://NAS:8000/historico/iniciar -H "X-API-Key: K" -H "Content-Type: application/json" \
      -d '{"id_usuario":1,"turno":"Mañana"}'
 ```
@@ -38,7 +42,7 @@ Comprobar: `GET /historico` (contadores `encoladas`, `insertadas`, `cola`,
 | POST | `/historico/tags` | añade o modifica sin tocar los demás |
 | DELETE | `/historico/tags/{plc_id}/{tag}` | quita uno |
 | PUT | `/historico/config` | `{"modo": "cambios"|"muestreo", "intervalo_ms", "lote_max", "lote_s"}` |
-| POST | `/historico/iniciar` | `{"id_usuario", "id_turnos"?, "turno"?, "modo"?, "intervalo_ms"?}` |
+| POST | `/historico/iniciar` | `{"id_usuario"?, "id_turnos"?, "turno"?, "modo"?, "intervalo_ms"?}` — todo opcional. Con `id_usuario` o `turno` y sin `id_turnos`: usa el turno abierto o abre uno (sin usuario si no se dio) |
 | POST | `/historico/detener` | `{"cerrar_turno": false}` |
 
 ### Modos
@@ -108,11 +112,35 @@ Máximo 5 grabaciones a la vez; tope de 200 000 muestras por grabación
 
 ## 3. Excel del histórico (desde la base de datos)
 
+Se puede exportar **todo de golpe** o **elegir exactamente qué variables**.
+Primero, el catálogo para montar el selector:
+
+```
+GET /export/variables            → máquinas y variables guardadas, con unidad, nº de lecturas y fechas
+GET /export/variables?maquina=Linea%201
+```
+
+Y el Excel, de tres formas (combinables):
+
+| Qué quiero | Cómo |
+|---|---|
+| **Todo** el rango, todas las máquinas y variables | `GET /export/excel?desde=…&hasta=…` (sin más filtros) |
+| Algunas **variables de una máquina** | `GET /export/excel?maquina=Linea%201&variable=temperatura&variable=presion` (`variable` se repite) o `POST` con `"maquina": "Linea 1", "variables": ["temperatura", "presion"]` |
+| Una variable de **todas** las máquinas | `GET /export/excel?variable=temperatura` |
+| Varias máquinas enteras | `GET /export/excel?maquina=Linea%201&maquina=Linea%202` o `POST` con `"maquinas": [...]` |
+| **Pares concretos** mezclando máquinas (comparativas) | `GET /export/excel?serie=Linea%201|temperatura&serie=Linea%202|temperatura` o `POST` con `"series": [{"maquina": "Linea 1", "variable": "temperatura"}, {"maquina": "Linea 2", "variable": "temperatura"}]` |
+
 ```
 GET  /export/excel?maquina=Linea%201&variable=temperatura&desde=2026-11-02T06:00:00&hasta=2026-11-02T14:00:00
 POST /export/excel   {"titulo":"Línea 1 · mañana","maquina":"Linea 1","variables":["temperatura","presion"],
                       "desde":"…","hasta":"…","guardar_en":"/data/exportaciones","nombre_fichero":"linea1_manana"}
+POST /export/excel   {"titulo":"Comparativa","series":[{"maquina":"Linea 1","variable":"temperatura"},
+                                                        {"maquina":"Linea 2","variable":"temperatura"}]}
 ```
+
+Cada variable elegida es una columna en la hoja *Datos* y una serie en
+*Tendencia*; la hoja *Información* indica la selección. Si dos selecciones
+se solapan, las filas no se repiten.
 
 Responde el `.xlsx` como **descarga** (`Content-Disposition: attachment`):
 desde el navegador, el usuario elige dónde guardarlo (según su

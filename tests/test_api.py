@@ -351,3 +351,87 @@ def test_openapi_se_genera_con_todos_los_endpoints(cliente):
                      "/export/grabaciones", "/plcs/{plc_id}/intervalos"):
         assert esperada in rutas, esperada
     assert cliente.get("/docs").status_code == 200
+
+
+# ====================================================================== #
+# Excel del histórico: elegir variables (sin SQL Server: repositorio falso)
+# ====================================================================== #
+class _PlcVrFalso:
+    """Devuelve lecturas de dos máquinas y anota qué pares (maquina, variable) se le pidieron."""
+
+    def __init__(self):
+        self.pedidos = []
+        self.datos = []
+        for i in range(6):
+            for m, v, u in (("Linea 1", "temperatura", "°C"), ("Linea 1", "presion", "bar"),
+                            ("Linea 2", "temperatura", "°C")):
+                self.datos.append({"id": len(self.datos) + 1, "maquina": m, "variable": v, "unidad": u,
+                                   "valor": 20.0 + i, "fecha_hora": f"2026-11-09 08:0{i}:00", "estado": "ok",
+                                   "tag_plc": f"DB1.{v}", "tipo": "REAL", "registro": "192.168.0.1",
+                                   "id_turnos": None, "id_usuario": None})
+
+    async def serie(self, maquina="", variable="", **_):
+        self.pedidos.append((maquina, variable))
+        return [d for d in self.datos if (not maquina or d["maquina"] == maquina)
+                and (not variable or d["variable"] == variable)]
+
+    async def variables(self, maquina=""):
+        vistos = {}
+        for d in self.datos:
+            if maquina and d["maquina"] != maquina:
+                continue
+            k = (d["maquina"], d["variable"])
+            vistos.setdefault(k, {"maquina": k[0], "variable": k[1], "unidad": d["unidad"], "lecturas": 0,
+                                  "primera": d["fecha_hora"], "ultima": d["fecha_hora"]})
+            vistos[k]["lecturas"] += 1
+            vistos[k]["ultima"] = d["fecha_hora"]
+        return list(vistos.values())
+
+
+def _columnas_datos(xlsx: bytes):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    ws = load_workbook(BytesIO(xlsx), read_only=True)["Datos"]
+    cab = next(ws.iter_rows(min_row=1, max_row=1, values_only=True))
+    return [c for c in cab[1:] if c]
+
+
+def test_export_excel_elegir_variables(cliente):
+    from types import SimpleNamespace
+    from app.main import app
+    repo = _PlcVrFalso()
+    app.state.repos = SimpleNamespace(plc_vr=repo)
+    app.state.db.estado = "conectada"
+
+    # Catálogo para el selector.
+    cat = cliente.get("/export/variables").json()
+    assert cat["total_variables"] == 3 and [m["maquina"] for m in cat["items"]] == ["Linea 1", "Linea 2"]
+
+    # 1) Sin filtros: TODO en una sola llamada (3 series).
+    r = cliente.get("/export/excel")
+    assert r.status_code == 200 and repo.pedidos == [("", "")]
+    assert len(_columnas_datos(r.content)) == 3
+
+    # 2) Variables elegidas de una máquina (GET con `variable` repetida).
+    repo.pedidos.clear()
+    r = cliente.get("/export/excel", params=[("maquina", "Linea 1"), ("variable", "temperatura"), ("variable", "presion")])
+    assert r.status_code == 200 and repo.pedidos == [("Linea 1", "temperatura"), ("Linea 1", "presion")]
+    assert sorted(_columnas_datos(r.content)) == ["Linea 1 · presion (bar)", "Linea 1 · temperatura (°C)"]
+
+    # 3) Una sola variable de las tres.
+    repo.pedidos.clear()
+    r = cliente.get("/export/excel", params={"variable": "presion"})
+    assert r.status_code == 200 and _columnas_datos(r.content) == ["Linea 1 · presion (bar)"]
+
+    # 4) Pares concretos mezclando máquinas (POST `series`), sin repetir filas.
+    r = cliente.post("/export/excel", json={"series": [{"maquina": "Linea 1", "variable": "temperatura"},
+                                                       {"maquina": "Linea 2", "variable": "temperatura"}],
+                                            "nombre_fichero": "comparativa"})
+    assert r.status_code == 200 and "comparativa.xlsx" in r.headers["content-disposition"]
+    assert sorted(_columnas_datos(r.content)) == ["Linea 1 · temperatura (°C)", "Linea 2 · temperatura (°C)"]
+
+    # 5) `serie=maquina|variable` en la URL; mal formado -> 400; sin datos -> 404.
+    r = cliente.get("/export/excel", params=[("serie", "Linea 2|temperatura")])
+    assert r.status_code == 200 and _columnas_datos(r.content) == ["Linea 2 · temperatura (°C)"]
+    assert cliente.get("/export/excel", params={"serie": "sin_barra"}).status_code == 400
+    assert cliente.get("/export/excel", params={"variable": "no_existe"}).status_code == 404

@@ -5,10 +5,15 @@ export_routes.py
 Excel presentable con los datos de los PLCs.
 
   Desde la BASE DE DATOS (histórico ya guardado):
-    GET  /export/excel?maquina=&variable=&desde=&hasta=&id_turnos=&guardar_en=
+    GET  /export/variables   catálogo para elegir: máquinas y variables que hay
+                             guardadas, con unidad, nº de lecturas y fechas.
+    GET  /export/excel?maquina=&variable=&variable=&serie=M|V&desde=&hasta=&guardar_en=
          -> descarga el .xlsx (el navegador pregunta dónde guardarlo).
-            Con `guardar_en=<carpeta del servidor>` además lo escribe ahí.
-    POST /export/excel     igual, con el cuerpo JSON (varias variables, título…)
+            Sin filtros exporta TODO; `variable` puede repetirse; `serie=maquina|variable`
+            elige pares concretos (mezcla de máquinas). Con `guardar_en=<carpeta del
+            servidor>` además lo escribe ahí.
+    POST /export/excel     igual, con el cuerpo JSON: `variables`, `maquinas`, `series`
+                           ([{maquina, variable}]), título, nombre de fichero…
 
   GRABACIONES EN VIVO (sin pasar por la BD):
     GET    /export/grabaciones             lista (en curso, detenidas y archivadas)
@@ -57,10 +62,28 @@ def _guardar_en(datos: bytes, carpeta: str, nombre: str) -> str:
     return str(ruta)
 
 
-class ExportDb(BaseModel):
-    titulo: str = Field(default="Histórico de variables", max_length=120)
+class SerieSel(BaseModel):
+    """Una serie concreta: máquina + variable (cualquiera de las dos puede ir vacía = todas)."""
     maquina: str = ""
-    variables: List[str] = Field(default_factory=list, description="Vacío = todas las de la máquina.")
+    variable: str = ""
+
+
+class ExportDb(BaseModel):
+    """
+    Qué exportar. Se puede elegir de tres formas, combinables:
+      * nada                      -> TODAS las lecturas del rango (todas las máquinas y variables)
+      * `maquina` / `maquinas` + `variables`
+                                  -> esas variables (vacío = todas) de esa(s) máquina(s)
+      * `series`                  -> pares exactos máquina+variable, para mezclar máquinas
+                                     (p. ej. temperatura de Línea 1 y presión de Línea 2)
+    """
+    titulo: str = Field(default="Histórico de variables", max_length=120)
+    maquina: str = Field(default="", description="Una máquina (vacío = todas).")
+    maquinas: List[str] = Field(default_factory=list, description="Varias máquinas (se suma a `maquina`).")
+    variables: List[str] = Field(default_factory=list,
+                                 description="Variables a exportar de esa(s) máquina(s). Vacío = todas.")
+    series: List[SerieSel] = Field(default_factory=list,
+                                   description="Pares máquina+variable concretos, de máquinas distintas.")
     id_turnos: Optional[int] = None
     id_usuario: Optional[int] = None
     desde: Optional[str] = Field(default=None, description="ISO 8601, p. ej. 2026-11-02T06:00:00")
@@ -70,19 +93,43 @@ class ExportDb(BaseModel):
     nombre_fichero: str = Field(default="", description="Vacío = historico_<fecha>.xlsx")
 
 
+def combinaciones(p: ExportDb) -> List[tuple]:
+    """
+    Lista de pares (maquina, variable) a consultar, sin repetidos y en el orden
+    pedido. "" significa "todas". Sin ninguna selección -> [("", "")] = todo.
+    """
+    pares: List[tuple] = [((s.maquina or "").strip(), (s.variable or "").strip()) for s in p.series]
+    maquinas = [m.strip() for m in ([p.maquina] + list(p.maquinas)) if m and m.strip()]
+    variables = [v.strip() for v in p.variables if v and v.strip()]
+    if maquinas or variables or not pares:
+        pares += [(m, v) for m in (maquinas or [""]) for v in (variables or [""])]
+    salida: List[tuple] = []
+    for par in pares:
+        if par not in salida:
+            salida.append(par)
+    return salida
+
+
 async def _exportar_db(request: Request, p: ExportDb, usuario: str) -> Response:
     repo = repos_de(request).plc_vr
-    registros: List[dict] = []
-    variables = [v for v in p.variables if v] or [""]
-    for v in variables:
-        registros += await repo.serie(maquina=p.maquina, variable=v, id_turnos=p.id_turnos,
-                                      id_usuario=p.id_usuario, desde=p.desde, hasta=p.hasta)
-        if len(registros) > MAX_FILAS_EXPORT:
-            raise HTTPException(413, f"Más de {MAX_FILAS_EXPORT} filas: acota el rango de fechas.")
+    pares = combinaciones(p)
+    # Si alguna selección ya lo abarca todo, no hace falta el resto.
+    if ("", "") in pares:
+        pares = [("", "")]
+    por_id: dict = {}
+    for maquina, variable in pares:
+        filas = await repo.serie(maquina=maquina, variable=variable, id_turnos=p.id_turnos,
+                                 id_usuario=p.id_usuario, desde=p.desde, hasta=p.hasta)
+        for f in filas:                       # dedupe: dos selecciones pueden solaparse
+            por_id.setdefault(f.get("id", id(f)), f)
+        if len(por_id) > MAX_FILAS_EXPORT:
+            raise HTTPException(413, f"Más de {MAX_FILAS_EXPORT} filas: acota el rango de fechas o las variables.")
+    registros = list(por_id.values())
     if not registros:
         raise HTTPException(404, "No hay lecturas con esos filtros.")
-    meta = {"origen": "Base de datos psi_top", "Máquina": p.maquina or "todas",
-            "Variables": p.variables or "todas", "Turno": p.id_turnos, "Usuario (id)": p.id_usuario,
+    descripcion = ", ".join(f"{m or '*'} · {v or '*'}" for m, v in pares) if pares != [("", "")] else "todas"
+    meta = {"origen": "Base de datos psi_top", "Selección": descripcion,
+            "Turno": p.id_turnos, "Usuario (id)": p.id_usuario,
             "Desde": p.desde, "Hasta": p.hasta, "Exportado por": usuario}
     datos = await asyncio.to_thread(construir_excel, registros, p.titulo, meta)
     nombre = (p.nombre_fichero.strip() or nombre_fichero("historico"))
@@ -102,27 +149,62 @@ async def _exportar_db(request: Request, p: ExportDb, usuario: str) -> Response:
     return resp
 
 
+@router.get("/variables", summary="Catálogo para elegir qué exportar",
+            description="Máquinas y variables que hay guardadas en Plc_VR, con unidad, nº de lecturas y "
+                        "primera/última fecha. Es lo que se enseña en un selector antes de pedir el Excel.")
+@con_bd
+async def variables_catalogo(request: Request, maquina: str = "") -> dict:
+    filas = await repos_de(request).plc_vr.variables(maquina)
+    por_maquina: dict = {}
+    for f in filas:
+        m = por_maquina.setdefault(f.get("maquina") or "", {"maquina": f.get("maquina") or "", "variables": [],
+                                                           "lecturas": 0})
+        m["variables"].append({k: f.get(k) for k in ("variable", "unidad", "lecturas", "primera", "ultima")})
+        m["lecturas"] += int(f.get("lecturas") or 0)
+    return {"total_variables": len(filas), "items": list(por_maquina.values())}
+
+
 @router.get("/excel", summary="Excel del histórico (filtros en la URL)",
             description="Responde el .xlsx como descarga. Desde un navegador: `window.open(url)` o un "
                         "enlace con `download`; el navegador pregunta dónde guardarlo si así está "
-                        "configurado. `guardar_en` escribe además una copia en esa carpeta del servidor "
+                        "configurado. **Sin `maquina`/`variable`/`serie` exporta todo** el rango. "
+                        "`variable` y `maquina` se pueden repetir (`variable=temperatura&variable=presion`); "
+                        "`serie=maquina|variable` elige pares concretos mezclando máquinas. "
+                        "`guardar_en` escribe además una copia en esa carpeta del servidor "
                         "(cabecera `X-Guardado-En` con la ruta).")
 @con_bd
-async def excel_get(request: Request, maquina: str = "", variable: str = "", id_turnos: Optional[int] = None,
-                    id_usuario: Optional[int] = None, desde: Optional[str] = None, hasta: Optional[str] = None,
+async def excel_get(request: Request,
+                    maquina: List[str] = Query(default=[], description="Una o varias; vacío = todas."),
+                    variable: List[str] = Query(default=[], description="Una o varias; vacío = todas."),
+                    serie: List[str] = Query(default=[], description="Pares `maquina|variable`, p. ej. "
+                                                                     "`Linea 1|temperatura`."),
+                    id_turnos: Optional[int] = None, id_usuario: Optional[int] = None,
+                    desde: Optional[str] = None, hasta: Optional[str] = None,
                     titulo: str = "Histórico de variables", guardar_en: str = "", nombre_fichero: str = "",
                     usuario: str = Query(default="", description="Para la hoja Información y la auditoría.")):
-    p = ExportDb(titulo=titulo, maquina=maquina, variables=[variable] if variable else [], id_turnos=id_turnos,
+    series = []
+    for s in serie:
+        if "|" not in s:
+            raise HTTPException(400, f"`serie` debe ser 'maquina|variable': '{s}'.")
+        m, v = s.split("|", 1)
+        series.append(SerieSel(maquina=m, variable=v))
+    p = ExportDb(titulo=titulo, maquinas=maquina, variables=variable, series=series, id_turnos=id_turnos,
                  id_usuario=id_usuario, desde=desde, hasta=hasta, guardar_en=guardar_en, nombre_fichero=nombre_fichero)
     return await _exportar_db(request, p, usuario)
 
 
-@router.post("/excel", summary="Excel del histórico (filtros en el cuerpo)")
+@router.post("/excel", summary="Excel del histórico (filtros en el cuerpo)",
+             description="Elige qué exportar: `variables` de una `maquina`/`maquinas`, `series` "
+                         "(pares máquina+variable de máquinas distintas) o nada = todo el rango.")
 @con_bd
-async def excel_post(request: Request, cuerpo: ExportDb = Body(..., examples=[{
-        "titulo": "Línea 1 · turno mañana", "maquina": "192.168.0.1",
-        "variables": ["temperatura", "presion"], "desde": "2026-11-02T06:00:00", "hasta": "2026-11-02T14:00:00",
-        "guardar_en": "/data/exportaciones"}]),
+async def excel_post(request: Request, cuerpo: ExportDb = Body(..., examples=[
+        {"titulo": "Todo el histórico de hoy", "desde": "2026-11-09T00:00:00"},
+        {"titulo": "Línea 1 · turno mañana", "maquina": "192.168.0.1",
+         "variables": ["temperatura", "presion"], "desde": "2026-11-02T06:00:00", "hasta": "2026-11-02T14:00:00",
+         "guardar_en": "/data/exportaciones"},
+        {"titulo": "Comparativa", "series": [{"maquina": "Linea 1", "variable": "temperatura"},
+                                             {"maquina": "Linea 2", "variable": "temperatura"}],
+         "nombre_fichero": "comparativa_temperaturas"}]),
         usuario: str = Depends(exigir_api_key)):
     return await _exportar_db(request, cuerpo, usuario)
 
