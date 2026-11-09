@@ -96,11 +96,14 @@ class UsuariosRepo:
             f"SELECT {', '.join(self.COLUMNAS)} FROM dbo.Usuarios WHERE id = %s", [id_])
         return _limpiar(f) if f else None
 
-    async def crear(self, nombre: str, correo: str, contrasena: str, rol: str = "operador",
-                    estado: bool = True) -> dict:
+    async def crear(self, nombre: Optional[str] = None, correo: Optional[str] = None,
+                    contrasena: Optional[str] = None, rol: Optional[str] = "operador",
+                    estado: Optional[bool] = True) -> dict:
+        """Todas las columnas admiten NULL; la contraseña se guarda como hash solo si se indica."""
         nuevo = await self.db.insertar(
             "INSERT INTO dbo.Usuarios (nombre, correo, contrasena, rol, estado) VALUES (%s, %s, %s, %s, %s)",
-            [nombre, correo, hash_contrasena(contrasena), rol, 1 if estado else 0])
+            [nombre or None, correo or None, hash_contrasena(contrasena) if contrasena else None,
+             rol or None, None if estado is None else (1 if estado else 0)])
         return await self.obtener(nuevo)
 
     async def actualizar(self, id_: int, cambios: Dict[str, Any]) -> Optional[dict]:
@@ -125,7 +128,7 @@ class UsuariosRepo:
     async def verificar(self, correo: str, contrasena: str) -> Optional[dict]:
         f = await self.db.consultar_uno(
             f"SELECT {', '.join(self.COLUMNAS)}, contrasena FROM dbo.Usuarios WHERE correo = %s", [correo])
-        if f and f["estado"] and verificar_contrasena(contrasena, f["contrasena"]):
+        if f and f["estado"] and f.get("contrasena") and verificar_contrasena(contrasena, f["contrasena"]):
             await self.marcar_acceso(f["id"])
             return _limpiar(f, ocultar=("contrasena",))
         return None
@@ -159,28 +162,32 @@ class TurnosRepo:
         filas = await self.db.consultar(
             "SELECT t.id, t.id_usuario, u.nombre AS usuario, t.turno, t.inicio, t.fin, t.estado, "
             "(SELECT COUNT(*) FROM dbo.Plc_VR p WHERE p.id_turnos = t.id) AS lecturas "
-            f"FROM dbo.Turnos t JOIN dbo.Usuarios u ON u.id = t.id_usuario WHERE {where} "
+            f"FROM dbo.Turnos t LEFT JOIN dbo.Usuarios u ON u.id = t.id_usuario WHERE {where} "
             "ORDER BY t.inicio DESC, t.id DESC OFFSET %s ROWS FETCH NEXT %s ROWS ONLY", params + [off, lim])
         return {"total": total, "pagina": pagina, "limite": lim, "items": [_limpiar(f) for f in filas]}
 
     async def obtener(self, id_: int) -> Optional[dict]:
         f = await self.db.consultar_uno(
             "SELECT t.id, t.id_usuario, u.nombre AS usuario, t.turno, t.inicio, t.fin, t.estado "
-            "FROM dbo.Turnos t JOIN dbo.Usuarios u ON u.id = t.id_usuario WHERE t.id = %s", [id_])
+            "FROM dbo.Turnos t LEFT JOIN dbo.Usuarios u ON u.id = t.id_usuario WHERE t.id = %s", [id_])
         return _limpiar(f) if f else None
 
-    async def abierto_de(self, id_usuario: int) -> Optional[dict]:
+    async def abierto_de(self, id_usuario: Optional[int]) -> Optional[dict]:
+        """Turno abierto más reciente del usuario; con None, el abierto sin usuario."""
+        cond = "id_usuario = %s" if id_usuario is not None else "id_usuario IS NULL AND %s = 0"
         f = await self.db.consultar_uno(
             "SELECT TOP 1 id, id_usuario, turno, inicio, fin, estado FROM dbo.Turnos "
-            "WHERE id_usuario = %s AND estado = N'abierto' ORDER BY inicio DESC", [id_usuario])
+            f"WHERE {cond} AND estado = N'abierto' ORDER BY inicio DESC", [id_usuario if id_usuario is not None else 0])
         return _limpiar(f) if f else None
 
-    async def crear(self, id_usuario: int, turno: str, inicio: Optional[str] = None,
-                    fin: Optional[str] = None, estado: str = "abierto") -> dict:
+    async def crear(self, id_usuario: Optional[int] = None, turno: Optional[str] = None,
+                    inicio: Optional[str] = None, fin: Optional[str] = None,
+                    estado: Optional[str] = "abierto") -> dict:
+        """`id_usuario` puede ser None (turno sin usuario); `inicio` vacío = ahora."""
         nuevo = await self.db.insertar(
             "INSERT INTO dbo.Turnos (id_usuario, turno, inicio, fin, estado) "
             "VALUES (%s, %s, COALESCE(%s, SYSDATETIME()), %s, %s)",
-            [id_usuario, turno, inicio, fin, estado])
+            [id_usuario, turno or None, inicio, fin, estado or None])
         return await self.obtener(nuevo)
 
     async def actualizar(self, id_: int, cambios: Dict[str, Any]) -> Optional[dict]:
@@ -297,13 +304,17 @@ class PlcVrRepo:
         salida["vr_maquina"] = await self.vr_listar(id_)
         return salida
 
-    async def crear(self, id_usuario: int, id_turnos: int, maquina: str, variable: str,
-                    valor: Optional[float], unidad: str = "", fecha_hora: Optional[str] = None,
-                    estado: str = "ok", vr_maquina: Optional[dict] = None) -> dict:
+    async def crear(self, id_usuario: Optional[int] = None, id_turnos: Optional[int] = None,
+                    maquina: Optional[str] = None, variable: Optional[str] = None,
+                    valor: Optional[float] = None, unidad: Optional[str] = "",
+                    fecha_hora: Optional[str] = None, estado: Optional[str] = "ok",
+                    vr_maquina: Optional[dict] = None) -> dict:
+        """Cualquier columna puede ir a NULL; `fecha_hora` vacía = ahora."""
         nuevo = await self.db.insertar(
             "INSERT INTO dbo.Plc_VR (id_usuario, id_turnos, maquina, variable, valor, unidad, fecha_hora, estado) "
             "VALUES (%s, %s, %s, %s, %s, %s, COALESCE(%s, SYSDATETIME()), %s)",
-            [id_usuario, id_turnos, maquina, variable, valor, unidad or None, fecha_hora, estado])
+            [id_usuario, id_turnos, maquina or None, variable or None, valor, unidad or None, fecha_hora,
+             estado or None])
         if vr_maquina:
             await self.vr_crear(nuevo, **{k: vr_maquina.get(k) for k in self.VR_EDITABLES})
         return await self.obtener(nuevo)
@@ -313,7 +324,7 @@ class PlcVrRepo:
         Inserta muchas lecturas con su VR_maquina en UNA transacción. Es el
         camino del historizador: cada fila trae
         {id_usuario, id_turnos, maquina, variable, valor, unidad, fecha_hora,
-         estado, tag_plc, tipo, registro}.
+         estado, tag_plc, tipo, registro}; id_usuario / id_turnos pueden ser None.
         Devuelve cuántas lecturas se insertaron.
         """
         if not filas:
@@ -326,8 +337,8 @@ class PlcVrRepo:
                     "INSERT INTO dbo.Plc_VR (id_usuario, id_turnos, maquina, variable, valor, unidad, "
                     "fecha_hora, estado) VALUES (%s, %s, %s, %s, %s, %s, %s, %s); "
                     "SELECT CAST(SCOPE_IDENTITY() AS BIGINT) AS id",
-                    (f["id_usuario"], f["id_turnos"], f["maquina"], f["variable"], f.get("valor"),
-                     f.get("unidad") or None, f["fecha_hora"], f.get("estado") or "ok"))
+                    (f.get("id_usuario"), f.get("id_turnos"), f.get("maquina"), f.get("variable"), f.get("valor"),
+                     f.get("unidad") or None, f.get("fecha_hora"), f.get("estado") or "ok"))
                 nuevo = cur.fetchone()["id"]
                 if f.get("tag_plc"):
                     cur.execute(
@@ -376,10 +387,11 @@ class PlcVrRepo:
             "SELECT id, id_plc_VR, tag_plc, tipo, registro FROM dbo.VR_maquina WHERE id = %s", [id_])
         return _limpiar(f) if f else None
 
-    async def vr_crear(self, id_plc_vr: int, tag_plc: str, tipo: str = None, registro: str = None) -> dict:
+    async def vr_crear(self, id_plc_vr: int, tag_plc: Optional[str] = None, tipo: Optional[str] = None,
+                       registro: Optional[str] = None) -> dict:
         nuevo = await self.db.insertar(
             "INSERT INTO dbo.VR_maquina (id_plc_VR, tag_plc, tipo, registro) VALUES (%s, %s, %s, %s)",
-            [id_plc_vr, tag_plc, tipo, registro])
+            [id_plc_vr, tag_plc or None, tipo or None, registro or None])
         return await self.vr_obtener(nuevo)
 
     async def vr_actualizar(self, id_: int, cambios: Dict[str, Any]) -> Optional[dict]:

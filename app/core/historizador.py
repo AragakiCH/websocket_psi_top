@@ -11,8 +11,8 @@ NO abre una segunda sesión con el PLC: se registra como OBSERVADOR del
 
 CONFIGURACIÓN (persistida en datos/historizador.json)
     activo        ¿está grabando?
-    id_usuario    usuario al que se atribuyen las lecturas (FK NOT NULL)
-    id_turnos     turno abierto en el que se registran (FK NOT NULL)
+    id_usuario    usuario al que se atribuyen las lecturas (opcional: NULL en la BD)
+    id_turnos     turno en el que se registran (opcional: NULL en la BD)
     modo          "cambios"   -> una fila por cada cambio que llega del PLC
                   "muestreo"  -> una fila por tag cada `intervalo_ms`, cambie o no
                                  (tabla regular, ideal para gráficos y Excel)
@@ -204,21 +204,28 @@ class Historizador:
         except Exception as exc:  # noqa: BLE001
             logger.warning("Historizador: quedaron %d filas sin guardar (%s).", len(self._cola), exc)
 
-    async def iniciar(self, id_usuario: int, id_turnos: Optional[int] = None,
+    async def iniciar(self, id_usuario: Optional[int] = None, id_turnos: Optional[int] = None,
                       turno: str = "", modo: Optional[str] = None,
                       intervalo_ms: Optional[int] = None) -> dict:
         """
-        Empieza a grabar. Si no se indica `id_turnos`, usa el turno abierto
-        del usuario o abre uno nuevo (nombre `turno`, o 'Automático').
+        Empieza a grabar. Usuario y turno son opcionales (las columnas admiten
+        NULL): sin ellos las lecturas se guardan igual, con id_usuario e
+        id_turnos vacíos.
+          * `id_usuario` dado -> tiene que existir.
+          * `id_turnos` dado  -> tiene que existir.
+          * sin `id_turnos` pero con `id_usuario` o con nombre `turno` -> se
+            usa el turno abierto (del usuario, o sin usuario) o se abre uno.
+          * sin nada -> no se toca la tabla Turnos.
         """
-        usuario = await self._usuarios.obtener(id_usuario)
-        if usuario is None:
-            raise KeyError(f"No existe el usuario {id_usuario}.")
+        if id_usuario is not None:
+            usuario = await self._usuarios.obtener(id_usuario)
+            if usuario is None:
+                raise KeyError(f"No existe el usuario {id_usuario}.")
         if id_turnos is not None:
             t = await self._turnos.obtener(id_turnos)
             if t is None:
                 raise KeyError(f"No existe el turno {id_turnos}.")
-        else:
+        elif id_usuario is not None or turno:
             t = await self._turnos.abierto_de(id_usuario)
             if t is None:
                 t = await self._turnos.crear(id_usuario, turno or "Automático")
@@ -284,8 +291,6 @@ class Historizador:
         }
 
     def _encolar(self, cfg: dict, msg: dict, fecha_sql: Optional[str] = None) -> None:
-        if self.id_usuario is None or self.id_turnos is None:
-            return
         fila = self._fila(cfg, msg, fecha_sql or _fecha_sql(msg.get("source_ts") or msg.get("timestamp")))
         if fila is None:
             return

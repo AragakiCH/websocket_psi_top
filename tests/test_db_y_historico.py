@@ -106,12 +106,14 @@ async def test_sql_de_los_repositorios_es_tsql_valido():
     await u.obtener(1); await u.crear("Ana", "a@a", "clave"); await u.actualizar(1, {"nombre": "B", "contrasena": "x"})
     await u.eliminar(1); await u.verificar("a@a", "clave")
     await t.listar(id_usuario=1, estado="abierto", desde="2026-01-01", hasta="2026-12-31")
-    await t.obtener(1); await t.abierto_de(1); await t.crear(1, "Mañana"); await t.actualizar(1, {"fin": "2026-01-01"})
+    await t.obtener(1); await t.abierto_de(1); await t.abierto_de(None); await t.crear(1, "Mañana"); await t.crear()
+    await t.actualizar(1, {"fin": "2026-01-01"})
     await t.cerrar(1); await t.eliminar(1)
     await p.listar(maquina="m", variable="v", id_turnos=1, id_usuario=1, desde="2026-01-01", hasta="2026-12-31",
                    estado="ok", orden="asc")
     await p.serie(maquina="m"); await p.ultimos("m"); await p.ultimos(); await p.maquinas(); await p.variables("m")
     await p.obtener(1); await p.crear(1, 1, "m", "v", 1.0, "u", vr_maquina={"tag_plc": "t", "tipo": "REAL", "registro": "r"})
+    await p.crear(maquina="m", variable="v", valor=2.0); await u.crear(); await u.crear("Sin clave")
     await p.actualizar(1, {"valor": 2.0}); await p.eliminar(1); await p.purgar("2026-01-01", "m"); await p.resumen()
     await p.vr_listar(1); await p.vr_obtener(1); await p.vr_crear(1, "t"); await p.vr_actualizar(1, {"tipo": "BOOL"})
     await p.vr_eliminar(1); await p.vr_buscar("t")
@@ -178,6 +180,7 @@ class TurnosFalso:
         return None
 
     async def crear(self, id_usuario, turno):
+        self.creado = (id_usuario, turno)
         return {"id": 42, "turno": turno}
 
     async def cerrar(self, id_):
@@ -292,3 +295,24 @@ def test_excel_presentable():
 def test_excel_vacio_no_rompe():
     wb = load_workbook(BytesIO(construir_excel([], titulo="Nada")))
     assert "Tendencia" not in wb.sheetnames and wb["Datos"].max_row >= 1
+
+
+@pytest.mark.asyncio
+async def test_historizador_sin_usuario_ni_turno(tmp_path: Path):
+    """Las columnas admiten NULL: se puede grabar sin usuario ni turno."""
+    manager, repo, turnos = ManagerFalso(), RepoFalso(), TurnosFalso()
+    h = Historizador(tmp_path, manager, repo, turnos, UsuariosFalso())
+    h.lote_s = 0.2
+    await h.start()
+    h.fijar_tags([{"plc_id": "192.168.0.1", "tag": "DB1.temperatura"}])
+    estado = await h.iniciar()                        # sin nada
+    assert estado["id_usuario"] is None and estado["id_turnos"] is None
+    assert not hasattr(turnos, "creado")              # no se abre turno si no se pide
+    manager.emitir({"plc": "192.168.0.1", "tag": "DB1.temperatura", "value": 21.5, "type": "Float"})
+    await asyncio.sleep(0.5)
+    assert repo.lotes and repo.lotes[0][0]["id_usuario"] is None and repo.lotes[0][0]["id_turnos"] is None
+    await h.detener()
+    # Con nombre de turno pero sin usuario: se abre un turno con id_usuario NULL.
+    estado = await h.iniciar(turno="Noche")
+    assert estado["id_turnos"] == 42 and turnos.creado == (None, "Noche")
+    await h.stop()

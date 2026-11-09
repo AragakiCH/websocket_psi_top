@@ -41,11 +41,13 @@ def _404(obj, que: str, id_: Any):
 # Usuarios
 # ====================================================================== #
 class UsuarioNuevo(BaseModel):
-    nombre: str = Field(..., min_length=1, max_length=100)
-    correo: str = Field(..., min_length=3, max_length=150)
-    contrasena: str = Field(..., min_length=4, description="Se guarda como hash PBKDF2; nunca se devuelve.")
-    rol: str = Field(default="operador", description="admin | supervisor | operador")
-    estado: bool = True
+    """Todo opcional: la tabla admite NULL en todas las columnas."""
+    nombre: Optional[str] = Field(default=None, max_length=100)
+    correo: Optional[str] = Field(default=None, max_length=150, description="Único si se indica.")
+    contrasena: Optional[str] = Field(default=None, min_length=4,
+                                      description="Opcional. Se guarda como hash PBKDF2; nunca se devuelve.")
+    rol: Optional[str] = Field(default="operador", description="admin | supervisor | operador")
+    estado: Optional[bool] = True
 
 
 class UsuarioCambio(BaseModel):
@@ -125,11 +127,11 @@ async def usuarios_verificar(request: Request, cuerpo: Credenciales):
 # Turnos
 # ====================================================================== #
 class TurnoNuevo(BaseModel):
-    id_usuario: int
-    turno: str = Field(..., min_length=1, max_length=30, examples=["Mañana"])
+    id_usuario: Optional[int] = Field(default=None, description="Opcional (NULL = turno sin usuario).")
+    turno: Optional[str] = Field(default=None, max_length=30, examples=["Mañana"])
     inicio: Optional[str] = Field(default=None, description="ISO 8601. Vacío = ahora.")
     fin: Optional[str] = None
-    estado: str = Field(default="abierto")
+    estado: Optional[str] = Field(default="abierto")
 
 
 class TurnoCambio(BaseModel):
@@ -167,7 +169,7 @@ async def turnos_ver(request: Request, id_: int):
 @router.post("/turnos", tags=T_TUR, summary="Abrir / crear turno", status_code=201)
 @con_bd
 async def turnos_crear(request: Request, cuerpo: TurnoNuevo, usuario: str = Depends(exigir_api_key)):
-    if cuerpo.estado not in ESTADOS_TURNO:
+    if cuerpo.estado and cuerpo.estado not in ESTADOS_TURNO:
         raise HTTPException(400, f"Estado '{cuerpo.estado}' no válido. Usa: {', '.join(ESTADOS_TURNO)}.")
     nuevo = await repos_de(request).turnos.crear(cuerpo.id_usuario, cuerpo.turno, cuerpo.inicio,
                                                  cuerpo.fin, cuerpo.estado)
@@ -212,20 +214,21 @@ async def turnos_borrar(request: Request, id_: int, usuario: str = Depends(exigi
 # Plc_VR (lecturas)
 # ====================================================================== #
 class VrMaquinaDatos(BaseModel):
-    tag_plc: str = Field(..., max_length=200)
+    tag_plc: Optional[str] = Field(default=None, max_length=200)
     tipo: Optional[str] = Field(default=None, max_length=30)
     registro: Optional[str] = Field(default=None, max_length=100)
 
 
 class LecturaNueva(BaseModel):
-    id_usuario: int
-    id_turnos: int
-    maquina: str = Field(..., max_length=100)
-    variable: str = Field(..., max_length=100)
+    """Todas las columnas opcionales (NULL en la BD si no vienen)."""
+    id_usuario: Optional[int] = None
+    id_turnos: Optional[int] = None
+    maquina: Optional[str] = Field(default=None, max_length=100)
+    variable: Optional[str] = Field(default=None, max_length=100)
     valor: Optional[float] = None
-    unidad: str = Field(default="", max_length=20)
+    unidad: Optional[str] = Field(default="", max_length=20)
     fecha_hora: Optional[str] = Field(default=None, description="ISO 8601. Vacío = ahora.")
-    estado: str = Field(default="ok", max_length=20)
+    estado: Optional[str] = Field(default="ok", max_length=20)
     vr_maquina: Optional[VrMaquinaDatos] = None
 
 

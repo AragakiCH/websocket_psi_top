@@ -29,13 +29,31 @@ Usuarios (id PK)
 
 | Tabla | Columnas | Notas |
 |---|---|---|
-| `Usuarios` | id, nombre, correo (único), contrasena, rol, fecha_creacion, ultimo_acceso, estado | `rol` ∈ admin / supervisor / operador. `contrasena` guarda un **hash**, nunca texto plano. |
+| `Usuarios` | id, nombre, correo (único si se indica), contrasena, rol, fecha_creacion, ultimo_acceso, estado | `rol` ∈ admin / supervisor / operador. `contrasena` guarda un **hash**, nunca texto plano. |
 | `Turnos` | id, id_usuario, turno, inicio, fin, estado | `estado` ∈ abierto / cerrado / anulado; `fin ≥ inicio`. |
 | `Plc_VR` | id, id_usuario, id_turnos, maquina, variable, valor, unidad, fecha_hora, estado | Lecturas de PLC. `id` es BIGINT (crece con cada lectura). Índice por (maquina, variable, fecha_hora). |
 | `VR_maquina` | id, id_plc_VR, tag_plc, tipo, registro | Tag/registro de máquina asociado a una lectura. Se borra en cascada con su `Plc_VR`. |
 
 Se respetan los nombres del diagrama; las claves compuestas del dibujo se
 tradujeron a `id` IDENTITY + claves foráneas, como se acordó.
+
+**Todas las columnas salvo los `id` admiten NULL.** Una fila se guarda
+aunque falte un dato: por ejemplo, lecturas de PLC sin `id_usuario` ni
+`id_turnos` mientras no se usen usuarios. Las claves foráneas siguen
+vigentes solo cuando la columna trae valor (un `id_usuario` que no exista
+sigue dando error; un NULL no se comprueba). Los `DEFAULT` se mantienen
+(`rol` = operador, `estado` = 1 / abierto / ok, fechas = ahora) y se aplican
+cuando la columna no se menciona en el INSERT. El correo es único mediante
+un índice filtrado (`WHERE correo IS NOT NULL`), así que varios usuarios
+pueden quedar sin correo.
+
+Si la base ya existía con la versión anterior (columnas `NOT NULL`), el
+propio `01_schema.sql` la **migra** al volver a ejecutarse: detecta las
+columnas obligatorias, suelta temporalmente FKs/CHECK/DEFAULT/índices,
+cambia las columnas a NULL y lo vuelve a crear todo. No borra datos. Basta
+con arrancar de nuevo `psi_top_db_init` (en Container Station, *Start* sobre
+ese contenedor, o `docker compose up psi_top_db_init` por SSH) y comprobar
+en su log la línea `Migración completada.`
 
 ## Desplegar en Container Station (3 pasos)
 

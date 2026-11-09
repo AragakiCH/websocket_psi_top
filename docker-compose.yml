@@ -7,7 +7,7 @@
 services:
   psitop:
     build: .
-    image: psi-top-backend:1.0.0
+    image: psi-top-backend:1.1.0
     container_name: psi_top_backend
     restart: unless-stopped
     # Variables del servicio (PLC_API_KEY, PLC_CORS_ORIGINS, etc.)
@@ -25,6 +25,9 @@ services:
       # plcs.json, tags, lista blanca, auditoría y la clave .clave sobreviven a
       # reinicios y a reconstrucciones de la imagen (volumen "psitop_datos").
       - psitop_datos:/data
+    networks:
+      - default
+      - bd          # red del contenedor psi_top_db (ver abajo)
     logging:
       driver: json-file
       options:
@@ -33,3 +36,13 @@ services:
 
 volumes:
   psitop_datos:
+
+networks:
+  # Red que creó el compose de la base de datos (db/docker-compose.yml). Al
+  # compartirla, el backend llega al motor por su nombre: host "psi_top_db",
+  # puerto 1433 (el interno), sin pasar por la IP del NAS: desde dentro de un
+  # contenedor la IP LAN del NAS con el puerto publicado 1435 NO responde.
+  # Comprobar el nombre con:  docker network ls | grep psi_top
+  bd:
+    external: true
+    name: psi_top_db_default

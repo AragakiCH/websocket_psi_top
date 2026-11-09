@@ -47,8 +47,9 @@ class ConfigHistorico(BaseModel):
 
 
 class Iniciar(BaseModel):
-    id_usuario: int = Field(..., description="Usuario al que se atribuyen las lecturas.")
-    id_turnos: Optional[int] = Field(default=None, description="Turno. Vacío = el abierto del usuario, o se abre uno.")
+    id_usuario: Optional[int] = Field(default=None, description="Usuario al que se atribuyen las lecturas (opcional).")
+    id_turnos: Optional[int] = Field(default=None, description="Turno (opcional). Si se da usuario o nombre de "
+                                                              "turno y no id: se usa el abierto o se abre uno.")
     turno: str = Field(default="", max_length=30, description="Nombre del turno si hay que abrirlo (p. ej. 'Mañana').")
     modo: Optional[str] = None
     intervalo_ms: Optional[int] = Field(default=None, ge=100, le=3_600_000)
@@ -117,10 +118,11 @@ async def configurar(request: Request, cuerpo: ConfigHistorico, usuario: str = D
 
 
 @router.post("/iniciar", summary="Empezar a guardar en la base de datos",
-             description="Necesita la conexión a la BD configurada y al menos un tag. Si no se indica "
-                         "`id_turnos`, usa el turno abierto del usuario o abre uno nuevo.")
+             description="Necesita la conexión a la BD configurada y al menos un tag. Usuario y turno son "
+                         "opcionales: sin ellos las lecturas se guardan con id_usuario e id_turnos NULL. "
+                         "Si se indica usuario o nombre de turno sin `id_turnos`, usa el turno abierto o abre uno.")
 @con_bd
-async def iniciar(request: Request, cuerpo: Iniciar = Body(..., examples=[{"id_usuario": 1, "turno": "Mañana"}]),
+async def iniciar(request: Request, cuerpo: Iniciar = Body(..., examples=[{}, {"id_usuario": 1, "turno": "Mañana"}]),
                   usuario: str = Depends(exigir_api_key)) -> dict:
     try:
         estado_ = await historizador_de(request).iniciar(cuerpo.id_usuario, cuerpo.id_turnos, cuerpo.turno,

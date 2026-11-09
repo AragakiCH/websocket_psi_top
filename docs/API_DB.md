@@ -16,6 +16,14 @@ error son `{"detail": "…"}`:
 Fechas: se envían y devuelven en ISO 8601 (`2026-11-02T08:30:00` o
 `2026-11-02 08:30:00`), en la hora local del backend (`TZ` del contenedor).
 
+**Columnas opcionales.** En la base de datos todas las columnas salvo los
+`id` admiten NULL, y en la API todos los campos de los `POST` son
+opcionales: lo que no se mande se guarda como NULL (o con el valor por
+defecto de la tabla: `rol` operador, `estado` activo/abierto/ok, fechas =
+ahora). Las claves foráneas solo se comprueban cuando traen valor: un
+`id_usuario` inexistente da 400, pero omitirlo es válido. Así se pueden
+guardar lecturas de PLC sin usuarios ni turnos mientras no se usen.
+
 ---
 
 ## Conexión (`/db`)
@@ -44,9 +52,14 @@ Responde el mismo objeto que el GET. Si guarda pero no logra conectar →
 502 con el motivo (la configuración queda y el supervisor sigue intentando).
 Para **cambiar** la conexión, vuelve a llamar con los datos nuevos.
 
-Desde el backend en el NAS, si `psi_top_db` y `psi_top_backend` están en
-la misma red de Docker, el host puede ser `psi_top_db` y el puerto `1433`;
-si no, la IP del NAS y el `1435`.
+**Desde el backend en el NAS** usa `"host": "psi_top_db", "port": 1433`:
+el `docker-compose.yml` del backend se une a la red del contenedor de la
+base (`psi_top_db_default`) y lo resuelve por nombre. La IP LAN del NAS con
+el puerto publicado (`192.168.x.x:1435`) **no funciona desde dentro de un
+contenedor** (Docker en QNAP no enruta el tráfico del contenedor hacia los
+puertos publicados del propio host: da *Connection timed out*); esa
+combinación es para clientes externos como Management Studio o un backend
+que corra fuera del NAS.
 
 ### `POST /db/conexion/probar` — probar sin guardar
 Mismo cuerpo. Devuelve versión, base, usuario, hora del servidor y las
@@ -62,15 +75,16 @@ configuración la primera vez que no exista `db_conexion.json`.
 
 ## Usuarios (`/usuarios`)
 
-Columnas: `id, nombre, correo (único), rol, fecha_creacion, ultimo_acceso, estado`.
-La contraseña **nunca se devuelve**; se guarda como hash PBKDF2-SHA256.
+Columnas: `id, nombre, correo (único si se indica), rol, fecha_creacion, ultimo_acceso, estado`.
+La contraseña es opcional y **nunca se devuelve**; se guarda como hash
+PBKDF2-SHA256. Un usuario sin contraseña no puede pasar `/usuarios/verificar`.
 Roles: `admin` · `supervisor` · `operador`.
 
 | Método | Ruta | Cuerpo / query | Respuesta |
 |---|---|---|---|
 | GET | `/usuarios?rol=&estado=&buscar=&limite=100&pagina=1` | | `{"total", "pagina", "limite", "items": [...]}` |
 | GET | `/usuarios/{id}` | | usuario |
-| POST | `/usuarios` | `{"nombre","correo","contrasena","rol","estado"}` | 201 + usuario |
+| POST | `/usuarios` | `{"nombre"?,"correo"?,"contrasena"?,"rol"?,"estado"?}` (todo opcional; `{}` vale) | 201 + usuario |
 | PUT | `/usuarios/{id}` | cualquiera de `nombre, correo, contrasena, rol, estado` | usuario |
 | DELETE | `/usuarios/{id}` | | `{"ok": true}` (409 si tiene turnos/lecturas: desactívalo) |
 | POST | `/usuarios/verificar` | `{"correo","contrasena"}` | usuario si coincide y está activo; 401 si no. Actualiza `ultimo_acceso` |
@@ -90,9 +104,9 @@ El listado añade `usuario` (nombre) y `lecturas` (cuántas filas de Plc_VR tien
 | Método | Ruta | Notas |
 |---|---|---|
 | GET | `/turnos?id_usuario=&estado=&desde=&hasta=&limite=&pagina=` | orden: inicio descendente |
-| GET | `/turnos/abierto/{id_usuario}` | el turno abierto más reciente del usuario; 404 si no hay |
+| GET | `/turnos/abierto/{id_usuario}` | el turno abierto más reciente del usuario; 404 si no hay. (Los turnos sin usuario se ven en `/turnos?estado=abierto`) |
 | GET | `/turnos/{id}` | |
-| POST | `/turnos` | `{"id_usuario", "turno": "Mañana", "inicio"?: ISO, "fin"?: ISO, "estado"?: "abierto"}`; sin `inicio` = ahora |
+| POST | `/turnos` | `{"id_usuario"?, "turno"?: "Mañana", "inicio"?: ISO, "fin"?: ISO, "estado"?: "abierto"}`; todo opcional; sin `inicio` = ahora |
 | PUT | `/turnos/{id}` | cualquiera de `id_usuario, turno, inicio, fin, estado` |
 | POST | `/turnos/{id}/cerrar` | `fin = ahora`, `estado = cerrado` (solo si estaba abierto) |
 | DELETE | `/turnos/{id}` | 409 si tiene lecturas |
@@ -115,7 +129,7 @@ Columnas: `id, id_usuario, id_turnos, maquina, variable, valor, unidad, fecha_ho
 | GET | `/plc-vr/variables?maquina=` | variables por máquina, con unidad y conteo |
 | GET | `/plc-vr/resumen` | totales de la tabla |
 | GET | `/plc-vr/{id}` | lectura con su lista `vr_maquina` |
-| POST | `/plc-vr` | `{"id_usuario","id_turnos","maquina","variable","valor","unidad"?,"fecha_hora"?,"estado"?,"vr_maquina"?: {"tag_plc","tipo","registro"}}` |
+| POST | `/plc-vr` | `{"id_usuario"?,"id_turnos"?,"maquina"?,"variable"?,"valor"?,"unidad"?,"fecha_hora"?,"estado"?,"vr_maquina"?: {"tag_plc"?,"tipo"?,"registro"?}}` — todo opcional |
 | POST | `/plc-vr/lote` | `{"lecturas": [ …hasta 5000… ]}` en una transacción → `{"insertadas": n}` |
 | PUT | `/plc-vr/{id}` | cualquiera de las columnas |
 | DELETE | `/plc-vr/{id}` | borra también sus VR_maquina (cascada) |
@@ -153,7 +167,7 @@ Columnas: `id, id_plc_VR, tag_plc, tipo, registro`.
 | `Plc_VR.unidad` | la configurada (`°C`, `bar`…) |
 | `Plc_VR.fecha_hora` | `source_ts` del PLC si lo hay (OPC UA), si no la hora de recepción; en hora local |
 | `Plc_VR.estado` | `ok` |
-| `Plc_VR.id_usuario` / `id_turnos` | los de `POST /historico/iniciar` |
+| `Plc_VR.id_usuario` / `id_turnos` | los de `POST /historico/iniciar`; NULL si no se indicaron |
 | `VR_maquina.tag_plc` | el `full_name` del tag (`DB_Datos.temperatura`) |
 | `VR_maquina.tipo` | tipo de dato del PLC (`Float`, `REAL`, `Boolean`…) |
 | `VR_maquina.registro` | el `plc_id` (IP) del PLC de origen |
