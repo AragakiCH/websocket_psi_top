@@ -3,6 +3,8 @@
 import json
 import time
 
+import pytest
+
 from tests.conftest import API_KEY, esperar, plc_conectado
 from tests.fake_driver import TAGS, FakeDriver
 
@@ -390,6 +392,7 @@ class _PlcVrFalso:
 
 def _columnas_datos(xlsx: bytes):
     from io import BytesIO
+
     from openpyxl import load_workbook
     ws = load_workbook(BytesIO(xlsx), read_only=True)["Datos"]
     cab = next(ws.iter_rows(min_row=1, max_row=1, values_only=True))
@@ -398,6 +401,7 @@ def _columnas_datos(xlsx: bytes):
 
 def test_export_excel_elegir_variables(cliente):
     from types import SimpleNamespace
+
     from app.main import app
     repo = _PlcVrFalso()
     app.state.repos = SimpleNamespace(plc_vr=repo)
@@ -435,3 +439,173 @@ def test_export_excel_elegir_variables(cliente):
     assert r.status_code == 200 and _columnas_datos(r.content) == ["Linea 2 · temperatura (°C)"]
     assert cliente.get("/export/excel", params={"serie": "sin_barra"}).status_code == 400
     assert cliente.get("/export/excel", params={"variable": "no_existe"}).status_code == 404
+
+
+# ====================================================================== #
+# S7comm de extremo a extremo contra un servidor snap7 en proceso:
+# áreas DB y M, TIME_OF_DAY, puerto propio, escritura y TSAP explícito.
+# ====================================================================== #
+@pytest.fixture()
+def servidor_s7():
+    import socket
+    import struct
+
+    snap7 = pytest.importorskip("snap7")
+    from snap7.type import SrvArea
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    puerto = sock.getsockname()[1]
+    sock.close()
+    db1 = bytearray(48)
+    struct.pack_into(">f", db1, 0, 21.5)                   # temperatura
+    struct.pack_into(">I", db1, 38, 6 * 3600 * 1000)       # turno1_ini 06:00:00
+    marcas = bytearray(256)
+    struct.pack_into(">f", marcas, 202, 35.5)              # vel_alim (MD202)
+    marcas[10] = 0b10                                      # M10.1 = TRUE
+    srv = snap7.server.Server()
+    srv.register_area(SrvArea.DB, 1, db1)
+    srv.register_area(SrvArea.MK, 0, marcas)
+    srv.start(tcp_port=puerto)
+    time.sleep(0.3)
+    try:
+        yield {"puerto": puerto, "db1": db1, "marcas": marcas}
+    finally:
+        srv.stop()
+        srv.destroy()
+
+
+def test_s7comm_areas_tod_puerto_y_tsap_e2e(cliente, servidor_s7):
+    import struct
+    puerto = servidor_s7["puerto"]
+    tags = ("temperatura;DB1;0;REAL\nturno1_ini;DB1;38;TIME_OF_DAY\n"
+            "vel_alim;%MD202;REAL\nmarcha_m;M10.1;BOOL")
+    r = cliente.post("/plcs", json={"host": f"s7://127.0.0.1:{puerto}/0/1", "transporte": "s7comm",
+                                    "plc_id": "SIM_S7", "s7_tags": tags})
+    assert r.status_code == 200, r.text
+    assert r.json()["endpoint"] == f"s7://127.0.0.1:{puerto}/0/1"
+    assert esperar(lambda: plc_conectado(cliente, "SIM_S7"), 10), cliente.get("/health").json()
+
+    def valores():
+        return {t["tag"]: t.get("value") for t in cliente.get("/tags", params={"plc": "SIM_S7"}).json()["tags"]}
+    assert esperar(lambda: valores().get("M.vel_alim") == 35.5, 5), valores()
+    v = valores()
+    assert v["DB1.temperatura"] == 21.5 and v["DB1.turno1_ini"] == "06:00:00" and v["M.marcha_m"] is True
+    tipos = {t["tag"]: t["type"] for t in cliente.get("/tags", params={"plc": "SIM_S7"}).json()["tags"]}
+    assert tipos["DB1.turno1_ini"] == "TIME_OF_DAY"
+
+    # El polling ve los cambios del área M y del DB.
+    struct.pack_into(">f", servidor_s7["marcas"], 202, 40.25)
+    struct.pack_into(">I", servidor_s7["db1"], 38, 14 * 3600 * 1000 + 30 * 60 * 1000)
+    assert esperar(lambda: valores().get("M.vel_alim") == 40.25 and valores().get("DB1.turno1_ini") == "14:30:00", 5)
+
+    # Escritura en marcas y de una hora del día (lista blanca + relectura).
+    assert cliente.put("/escritura/permitidos", json={"plc_id": "SIM_S7", "tag": "M.vel_alim"}).status_code == 200
+    assert cliente.put("/escritura/permitidos", json={"plc_id": "SIM_S7", "tag": "DB1.turno1_ini"}).status_code == 200
+    r = cliente.post("/escritura", json={"escrituras": [{"plc_id": "SIM_S7", "tag": "M.vel_alim", "valor": 12.25},
+                                                         {"plc_id": "SIM_S7", "tag": "DB1.turno1_ini", "valor": "22:15"}]})
+    assert r.status_code == 200, r.text
+    assert struct.unpack_from(">f", servidor_s7["marcas"], 202)[0] == 12.25
+    assert struct.unpack_from(">I", servidor_s7["db1"], 38)[0] == (22 * 3600 + 15 * 60) * 1000
+
+    # Reconfigurar con TSAP explícito (lo que pide una pasarela PROFIBUS/MPI→Ethernet):
+    # OP, rack 0, slot 1 = 0x0201. Se reconecta y sigue leyendo.
+    r = cliente.put("/plcs/SIM_S7", json={"tsap_local": "0100", "tsap_remoto": "0201"})
+    assert r.status_code == 200, r.text
+    assert esperar(lambda: plc_conectado(cliente, "SIM_S7") and valores().get("M.vel_alim") == 12.25, 10)
+    plc = next(p for p in cliente.get("/plcs").json()["plcs"] if p["plc_id"] == "SIM_S7")
+    assert plc["tsap_remoto"] == "0201" and plc["port"] == puerto
+    # TSAP mal formado -> 400 en el alta, no al conectar.
+    assert cliente.post("/plcs", json={"host": "127.0.0.2", "transporte": "s7comm", "s7_tags": "a;DB1;0;INT",
+                                       "tsap_remoto": "zz"}).status_code == 400
+    cliente.delete("/plcs/SIM_S7")
+
+
+# ====================================================================== #
+# Modelo de planta por la API (modelo inicial de PSI TOPS + driver falso)
+# ====================================================================== #
+def test_planta_api(cliente, tmp_path):
+    from pathlib import Path
+    r = cliente.get("/planta/resumen").json()
+    assert r["maquinas"] == 25 and r["con_origen"] == 16 and len(r["plcs"]) == 12
+    assert all(p["dado_de_alta"] is False for p in r["plcs"])
+
+    # Sin ningún PLC: 9 SIN ORIGEN y 16 SIN COMUNICACIÓN (PLC no dado de alta), en el orden de planta.
+    s = cliente.get("/planta/estado").json()
+    assert s["type"] == "planta" and s["contadores"] == {
+        "maquinas": 25, "con_origen": 16, "en_marcha": 0, "detenidas": 0, "sin_comunicacion": 16, "sin_origen": 9}
+    assert [m["codigo"] for m in s["lineas"][0]["maquinas"]] == ["R1A", "R1B", "R1C", "I1A", "I1B"]
+    r1b = s["lineas"][0]["maquinas"][1]
+    assert r1b["estado"] == "SIN COMUNICACIÓN" and "no dado de alta" in r1b["motivo"]
+    assert cliente.get("/planta/estado/R1C").json()["maquina"]["estado"] == "SIN ORIGEN"
+    assert cliente.get("/planta/estado/NOPE").status_code == 404
+    lista = cliente.get("/planta/maquinas").json()
+    assert len(lista["items"]) == 25 and lista["items"][0]["codigo"] == "R1A"
+
+    # Dar de alta (driver falso OPC UA) el PLC de I1A con su IP: el modelo lo enlaza por plc_id = IP.
+    plc_id = _alta(cliente, host="172.16.50.12")
+    assert plc_id == "172.16.50.12"
+    r = cliente.get("/planta/resumen").json()
+    i1a_plc = next(p for p in r["plcs"] if p["nombre"] == "I1A-PLC")
+    assert i1a_plc["dado_de_alta"] and i1a_plc["conectado"] and i1a_plc["maquinas"] == ["I1A", "I3A", "I3B", "I4A"]
+    m = cliente.get("/planta/estado/I1A").json()["maquina"]
+    # Conectado, pero el driver falso no publica los tags del Excel: los campos quedan `sin_tag`.
+    assert m["comunicacion"]["conectado"] and m["comunicacion"]["valida"]
+    assert m["estado"] == "SIN COMUNICACIÓN" and "no publica" in m["motivo"]
+    campos = [c for g in m["grupos"] for c in g["campos"] if c["tipo"] == "tag"]
+    assert campos and all(c["calidad"] == "sin_tag" for c in campos)
+    # Con `tag_backend` explícito en el modelo sí se resuelve contra el tag real del driver.
+    modelo = cliente.get("/planta").json()
+    i1a = next(x for x in modelo["maquinas"] if x["codigo"] == "I1A")
+    d07 = next(g for g in i1a["grupos"] if g["codigo"] == "D07")
+    d07["campos"][0]["fuentes"][0]["tag_backend"] = "DB_Datos.temperatura"
+    assert cliente.put("/planta", json=modelo).status_code == 200
+    m = cliente.get("/planta/estado/I1A").json()["maquina"]
+    vel = next(c for g in m["grupos"] if g["codigo"] == "D07" for c in g["campos"] if c["tipo"] == "tag")
+    assert vel["calidad"] == "ok" and vel["valor"] == 20.0 and vel["texto"] == "20.0 m/min"
+    assert vel["fuente"]["resuelto"] == "tag_backend"
+
+    # PLC lógico: cambiar host / dbs; validaciones del modelo
+    r = cliente.put("/planta/plcs/R3A-PLC", json={"host": "172.16.50.200", "slot": 10, "dbs": {"DB6": 6}})
+    assert r.status_code == 200 and r.json()["host"] == "172.16.50.200"
+    assert cliente.put("/planta/plcs/NOPE", json={"host": "1.1.1.1"}).status_code == 404
+    malo = cliente.get("/planta").json()
+    malo["maquinas"][0]["plc"] = "NO-EXISTE"
+    assert cliente.put("/planta", json=malo).status_code == 400
+    assert cliente.put("/planta", json=modelo, headers={"X-API-Key": "mala"}).status_code == 401
+
+    # Alta masiva: solo los PLC con lista de tags con offsets; el resto se informa.
+    r = cliente.post("/planta/plcs/alta", json={}).json()["items"]
+    assert any(x["plc"] == "I1A-PLC" and x["ok"] and "ya estaba" in x["mensaje"] for x in r)
+    assert any(x["plc"] == "R1A-PLC" and not x["ok"] and "sin lista de tags" in x["mensaje"] for x in r)
+
+    # Historizar desde el modelo: una entrada por variable con PLC propio (I3A/I3B/I4A no se duplican).
+    r = cliente.post("/planta/historizar").json()
+    assert r["configurados"] == r["generados"] > 0
+    assert all(t["maquina"] != "I3A" for t in r["tags"])
+    assert any(t["plc_id"] == "172.16.50.12" and t["maquina"] == "I1A" for t in r["tags"])
+    assert cliente.get("/historico").json()["tags"]
+
+    # Importar el Excel otra vez por la API, conservando lo configurado en los PLC lógicos.
+    excel = Path(__file__).resolve().parents[1] / "docs" / "planta" / "Equivalencias_TIA_PSI_TOPS_Final.xlsx"
+    if excel.is_file():
+        with excel.open("rb") as fh:
+            r = cliente.post("/planta/importar-excel", files={"fichero": (excel.name, fh, "application/octet-stream")})
+        assert r.status_code == 200, r.text
+        assert r.json()["aplicado"] and r.json()["resumen"]["maquinas"] == 25
+        r3a = next(p for p in cliente.get("/planta").json()["plcs"] if p["nombre"] == "R3A-PLC")
+        assert r3a["host"] == "172.16.50.200" and r3a["dbs"] == {"DB6": 6}
+    # Sin BD configurada, sincronizar el catálogo da 503 (no 500).
+    assert cliente.post("/planta/sincronizar-bd").status_code == 503
+
+    # El mensaje `planta` llega por el WebSocket periódicamente.
+    with cliente.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["type"] == "snapshot"
+        tipos = []
+        for _ in range(12):
+            msg = ws.receive_json()
+            tipos.append(msg.get("type"))
+            if msg.get("type") == "planta":
+                assert msg["contadores"]["maquinas"] == 25 and msg["lineas"]
+                break
+        assert "planta" in tipos, tipos

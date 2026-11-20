@@ -24,7 +24,7 @@ from app.stores.base import Cifrador, escribir_json_atomico, leer_json_tolerante
 logger = logging.getLogger("plc_store")
 
 CAMPOS = ("plc_id", "endpoint", "host", "port", "nombre", "transporte", "rack", "slot",
-          "s7_tags", "usuario", "password")
+          "s7_tags", "tsap_local", "tsap_remoto", "usuario", "password")
 
 
 class PlcStore:
@@ -49,6 +49,8 @@ class PlcStore:
                     rack=int(d.get("rack") or 0),
                     slot=int(d.get("slot") or 1),
                     s7_tags=d.get("s7_tags", "") or "",
+                    tsap_local=d.get("tsap_local", "") or "",
+                    tsap_remoto=d.get("tsap_remoto", "") or "",
                     usuario=d.get("usuario", "") or "",
                     password=self._cifrador.descifrar(d.get("password", "") or ""),
                     plc_id=d.get("plc_id", "") or "",

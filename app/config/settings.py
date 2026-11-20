@@ -19,11 +19,11 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
 import yaml
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 TRANSPORTES_SIEMENS = ("opcua", "s7comm")
 
@@ -37,8 +37,24 @@ class Settings(BaseSettings):
     api_host: str = Field(default="0.0.0.0")
     api_port: int = Field(default=8000)
     log_level: str = Field(default="INFO", description="DEBUG | INFO | WARNING | ERROR")
-    # Orígenes CORS permitidos (coma). "*" = cualquiera (desarrollo).
-    cors_origins: List[str] = Field(default_factory=lambda: ["*"])
+    # Orígenes CORS permitidos: `*` (cualquiera, el valor por defecto, pensado
+    # para desarrollo y pruebas desde una web en otro host) o una lista, en JSON
+    # (["http://a","http://b"]) o separada por comas (http://a,http://b).
+    cors_origins: Annotated[List[str], NoDecode] = Field(default_factory=lambda: ["*"])
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _cors_desde_texto(cls, v):
+        if isinstance(v, str):
+            t = v.strip()
+            if t.startswith("["):
+                import json
+                try:
+                    return json.loads(t)
+                except ValueError:
+                    pass
+            return [x.strip() for x in t.split(",") if x.strip()] or ["*"]
+        return v
     # Clave de API para los endpoints que MODIFICAN algo (alta/baja de PLC,
     # escritura, lista blanca). Vacía = sin protección (solo para desarrollo).
     # Se manda en la cabecera `X-API-Key` (REST) o `?api_key=` (WebSocket).
@@ -46,6 +62,11 @@ class Settings(BaseSettings):
     # Carpeta donde se persiste el estado (plcs.json, tags_plc.json,
     # escritura_permitida.json, auditoria.jsonl). Vacío = <raíz>/datos.
     datos_dir: str = Field(default="")
+    # Modelo de planta inicial (líneas → máquinas → widgets → campos) que se
+    # carga la primera vez que no existe datos/planta.json. Por defecto el
+    # importado del Excel de equivalencias de PSI TOPS. Vacío = arrancar sin
+    # planta (se puede importar luego con POST /planta/importar-excel).
+    planta_inicial: str = Field(default="app/config/planta_psi_tops.json")
 
     # ------------------------------------------------------------------ #
     # Base de datos SQL Server (psi_top)
@@ -140,6 +161,11 @@ class Settings(BaseSettings):
     s7_poll_interval_ms: int = Field(default=250)
     # Lista de tags (una por línea): nombre;DB1;offset;TIPO
     s7_tags: str = Field(default="")
+    # TSAP local/remoto en hex (p. ej. "0100" / "0302") para pasarelas
+    # PROFIBUS/MPI→Ethernet o PLC que exijan un tipo de conexión concreto.
+    # Vacíos = los calcula snap7 a partir de rack/slot (lo normal).
+    s7_tsap_local: str = Field(default="")
+    s7_tsap_remoto: str = Field(default="")
 
     # ------------------------------------------------------------------ #
     # Reconexión y watchdog
@@ -199,7 +225,8 @@ class Settings(BaseSettings):
 
     def para_plc(self, endpoint: str, transporte: str = "", rack: Optional[int] = None,
                  slot: Optional[int] = None, s7_tags: str = "",
-                 usuario: str = "", password: str = "") -> "Settings":
+                 usuario: str = "", password: str = "",
+                 tsap_local: str = "", tsap_remoto: str = "") -> "Settings":
         """
         Copia de settings personalizada para UN PLC. Se usa `model_copy`
         para no contaminar la configuración global ni la de otros PLCs.
@@ -211,6 +238,8 @@ class Settings(BaseSettings):
                 "s7_rack": int(rack if rack is not None else self.s7_rack),
                 "s7_slot": int(slot if slot else self.s7_slot),
                 "s7_tags": s7_tags or self.s7_tags,
+                "s7_tsap_local": tsap_local or "",
+                "s7_tsap_remoto": tsap_remoto or "",
             })
         if usuario:
             update["opcua_username"] = usuario

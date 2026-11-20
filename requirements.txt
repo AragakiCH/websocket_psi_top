@@ -35,6 +35,7 @@ pymssql>=2.3.11,<3        # Cliente SQL Server con FreeTDS DENTRO del wheel: no 
 
 # --- Exportación a Excel ---------------------------------------------------
 openpyxl==3.1.5              # Genera los .xlsx con formato, estadísticas y gráfico
+python-multipart>=0.0.9,<1   # Subida de ficheros (POST /planta/importar-excel)
 
 # --- Seguridad -------------------------------------------------------------
 cryptography>=42.0.0         # Fernet: cifra las contraseñas guardadas en datos/plcs.json

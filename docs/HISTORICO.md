@@ -32,6 +32,14 @@ curl -X POST http://NAS:8000/historico/iniciar -H "X-API-Key: K" -H "Content-Typ
 Comprobar: `GET /historico` (contadores `encoladas`, `insertadas`, `cola`,
 `ultimo_error`) y `GET /plc-vr/ultimos`.
 
+**Con el modelo de planta** (`docs/PLANTA.md`) el paso 2 es una sola llamada:
+`POST /planta/historizar` genera la lista con `maquina` = código de máquina
+(`I1A`), `variable` = nombre canónico (`vel_salida`, `produccion_t2`,
+`horas_marcha_t1`…) y la unidad, **una sola vez por tag** aunque varias
+pantallas compartan PLC (I3A/I3B/I4A leen de I1A-PLC: se guarda bajo `I1A`).
+`POST /planta/sincronizar-bd` deja en `Maquinas` / `Variables_maquina` el
+orden y los rótulos para consultar y exportar como en la planta.
+
 ### Endpoints
 
 | Método | Ruta | Para qué |

@@ -17,6 +17,7 @@ Arrancar con:
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -32,6 +33,7 @@ from app.api import (
     escritura_routes,
     export_routes,
     historico_routes,
+    planta_routes,
     plc_routes,
     siemens_routes,
     websocket_routes,
@@ -42,9 +44,10 @@ from app.core.auditoria import Auditoria
 from app.core.connection_manager import ConnectionManager
 from app.core.grabador import Grabador
 from app.core.historizador import Historizador
+from app.core.planta import Planta
 from app.core.plc_manager import PlcManager
 from app.db.conexion import ConexionDb, ConfigDb
-from app.db.repositorios import PlcVrRepo, TurnosRepo, UsuariosRepo
+from app.db.repositorios import MaquinasRepo, PlcVrRepo, TurnosRepo, UsuariosRepo
 from app.stores.escritura_store import EscrituraStore
 
 
@@ -55,6 +58,7 @@ class Repos:
         self.usuarios = UsuariosRepo(db)
         self.turnos = TurnosRepo(db)
         self.plc_vr = PlcVrRepo(db)
+        self.maquinas = MaquinasRepo(db)
 
 
 def configurar_logging(nivel: str) -> None:
@@ -71,6 +75,27 @@ def configurar_logging(nivel: str) -> None:
     for nombre in ("asyncua", "asyncua.client", "asyncua.common.subscription",
                    "asyncua.client.ua_client", "asyncua.uaprotocol", "snap7"):
         logging.getLogger(nombre).setLevel(nivel_libs)
+
+
+async def _difundir_planta(planta: Planta, manager: ConnectionManager) -> None:
+    """
+    Cada `parametros.intervalo_ws_ms` evalúa el estado de planta (así se
+    sigue el inicio de cada estado aunque nadie pregunte) y, si hay clientes
+    WebSocket, les manda el mensaje `planta`. 0 = solo evaluar cada 5 s.
+    """
+    log = logging.getLogger("planta")
+    while True:
+        intervalo = int(planta.modelo.parametros.intervalo_ws_ms or 0)
+        await asyncio.sleep((intervalo / 1000.0) if intervalo else 5.0)
+        if not planta.modelo.maquinas:
+            continue
+        try:
+            completo = (planta.modelo.parametros.ws_detalle or "resumen").lower() == "completo"
+            estado = planta.estado(detalle=completo)
+            if intervalo and manager.count():
+                await manager.broadcast(estado)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("No se pudo evaluar/difundir el estado de planta: %s", exc)
 
 
 @asynccontextmanager
@@ -98,6 +123,16 @@ async def lifespan(app: FastAPI):
                                 snapshot_fn=plc_manager.build_snapshot_message)
     carpeta_export = Path(settings.export_dir) if settings.export_dir else carpeta / "exportaciones"
     grabador = Grabador(manager, carpeta_export, snapshot_fn=plc_manager.build_snapshot_message)
+    # Modelo de planta: máquinas/widgets/campos sobre los tags de los PLC.
+    inicial = settings.planta_inicial.strip()
+    ruta_inicial = None
+    if inicial:
+        ruta_inicial = Path(inicial)
+        if not ruta_inicial.is_absolute():
+            ruta_inicial = Path(__file__).resolve().parents[1] / ruta_inicial
+    planta = Planta(carpeta, snapshot_fn=plc_manager.build_snapshot_message, hosts_fn=plc_manager.hosts,
+                    inicial=ruta_inicial)
+    planta.cargar()
 
     app.state.settings = settings
     app.state.carpeta_datos = carpeta
@@ -109,6 +144,7 @@ async def lifespan(app: FastAPI):
     app.state.repos = repos
     app.state.historizador = historizador
     app.state.grabador = grabador
+    app.state.planta = planta
 
     logger.info("=== PSI Top · backend Siemens (OPC UA + S7comm) v%s ===", __version__)
     logger.info("Datos en: %s | API key: %s | autostart=%s",
@@ -123,13 +159,21 @@ async def lifespan(app: FastAPI):
     await db.start()
     await historizador.start()
     await grabador.start()
-    logger.info("BD: %s | historizador: %s | exportaciones en %s",
-                db.estado, "activo" if historizador.activo else "en pausa", carpeta_export)
+    tarea_planta = asyncio.create_task(_difundir_planta(planta, manager))
+    logger.info("BD: %s | historizador: %s | exportaciones en %s | planta: %d máquinas (%s)",
+                db.estado, "activo" if historizador.activo else "en pausa", carpeta_export,
+                len(planta.modelo.maquinas), planta.cargado_de or "sin modelo")
     try:
         yield
     finally:
         logger.info("=== Apagando servicio: cierre limpio ===")
         auditoria.registrar("servicio.parada")
+        tarea_planta.cancel()
+        try:
+            await tarea_planta
+        except (asyncio.CancelledError, Exception):  # noqa: BLE001
+            pass
+        planta._guardar_memoria(forzar=True)
         # Primero quienes CONSUMEN el flujo (vuelcan lo pendiente), luego los PLCs, luego la BD.
         await grabador.stop()
         await historizador.stop()
@@ -154,6 +198,8 @@ Backend de conexión con PLCs **Siemens** y transmisión en tiempo real por **We
 4. `ws://<host>:8000/ws` → recibir snapshot y cambios en vivo.
 5. `GET /health` · `GET /tags` → estado y últimos valores.
 6. `PUT /escritura/permitidos` + `POST /escritura` → escribir (con lista blanca y auditoría).
+7. `GET /planta/estado` → la planta ordenada (líneas → máquinas → widgets → campos) con el estado
+   EN MARCHA / DETENIDA / SIN COMUNICACIÓN / SIN ORIGEN de cada máquina (ver `docs/PLANTA.md`).
 
 ## WebSocket `/ws`
 
@@ -198,13 +244,22 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# CORS: por defecto cualquier origen (PLC_CORS_ORIGINS=*). Con "*" se usa un
+# regex que acepta todo y DEVUELVE el origen concreto, no "*": así las
+# peticiones con credenciales (cookies, fetch credentials:"include") también
+# pasan en el navegador. Se exponen las cabeceras que lee la web al descargar
+# Excel (`Content-Disposition`, `X-Guardado-En`).
 _settings_cors = get_settings()
+_origenes = _settings_cors.cors_origins or ["*"]
+_cors_kwargs = ({"allow_origin_regex": ".*"} if "*" in _origenes else {"allow_origins": _origenes})
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_settings_cors.cors_origins or ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition", "X-Guardado-En", "Content-Length"],
+    max_age=600,
+    **_cors_kwargs,
 )
 
 app.include_router(plc_routes.router)
@@ -214,6 +269,7 @@ app.include_router(db_routes.router)
 app.include_router(crud_routes.router)
 app.include_router(historico_routes.router)
 app.include_router(export_routes.router)
+app.include_router(planta_routes.router)
 app.include_router(websocket_routes.router, tags=["WebSocket"])
 
 
@@ -238,6 +294,11 @@ async def sistema():
         "api_key_activa": bool(s.api_key),
         "base_de_datos": app.state.db.publico() if hasattr(app.state, "db") else None,
         "historizador": app.state.historizador.estado() if hasattr(app.state, "historizador") else None,
+        "planta": ({"nombre": app.state.planta.modelo.nombre, "maquinas": len(app.state.planta.modelo.maquinas),
+                    "plcs": len(app.state.planta.modelo.plcs), "cargado_de": app.state.planta.cargado_de,
+                    "intervalo_ws_ms": app.state.planta.modelo.parametros.intervalo_ws_ms}
+                   if hasattr(app.state, "planta") else None),
+        "cors": _origenes,
         "autostart_plcs": s.autostart_plcs,
         "siemens_transporte_por_defecto": s.siemens_transporte,
         "intervalos": {

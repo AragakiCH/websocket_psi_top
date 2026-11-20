@@ -1,0 +1,179 @@
+# Modelo de planta: máquinas, widgets y estado (`/planta`)
+
+El backend organiza por **PLC → tag**. La aplicación PSI TOPS se organiza por
+**línea → máquina → widget → campo**, con reglas que no están en el PLC: un
+PLC alimenta cuatro pantallas, un campo elige entre tres tags según el turno,
+otro se divide entre 60, el estado combina el valor del PLC con la salud de la
+conexión. El **modelo de planta** es esa capa. Se configura una vez
+(`datos/planta.json`, generado desde el Excel de equivalencias) y la web
+consume `GET /planta/estado` o el mensaje WebSocket `planta`, que ya traen todo
+resuelto y **en el orden de la planta**.
+
+```
+Excel de equivalencias ──importar──► datos/planta.json ──┐
+                                                          ├──► GET /planta/estado  (REST, ordenado)
+PLCs (OPC UA / S7comm) ──snapshot──► PlcManager ──────────┤
+                                                          ├──► WS  {"type":"planta", …} cada 1 s
+                                                          ├──► POST /planta/historizar  → tags del historizador
+                                                          └──► POST /planta/sincronizar-bd → Maquinas / Variables_maquina
+```
+
+## 1. De dónde sale el modelo
+
+`docs/planta/Equivalencias_TIA_PSI_TOPS_Final.xlsx` (hojas `Resumen`, `Vista de
+Planta` y una por máquina) se convierte con:
+
+```bash
+python tools/importar_planta.py docs/planta/Equivalencias_TIA_PSI_TOPS_Final.xlsx          # → datos/planta.json
+python tools/importar_planta.py <xlsx> app/config/planta_psi_tops.json                      # regenerar el inicial
+```
+
+o en caliente: `POST /planta/importar-excel` (multipart `fichero`). El backend
+carga `app/config/planta_psi_tops.json` (ya importado: **25 máquinas, 12 PLC,
+6 líneas, 1 288 campos, 296 variables**) la primera vez que no existe
+`datos/planta.json` (`PLC_PLANTA_INICIAL`; vacío = arrancar sin planta).
+
+Lo que el importador deduce de cada fila del Excel:
+
+| Columna «Asignación en PSI TOPS» | Campo del modelo |
+|---|---|
+| Asignar tag (una fuente) | `tipo: tag` |
+| Asignar tag, varias filas del mismo elemento con fuentes T1/T2/T3 | `tipo: turno` (se muestra la del turno activo; `por_turno` trae las tres) |
+| Asignar tag, `_INI` + `_FIN` | `tipo: rango_horario` ("06:00 – 14:00") |
+| Estado de máquina (+ Comprobación interna) | `tipo: estado` → EN MARCHA / DETENIDA / SIN COMUNICACIÓN / SIN ORIGEN |
+| Turno actual (TURNO1/2/3_ACT) | `tipo: turno_indicador` ("T2") |
+| Calcular en PSI | `tipo: calculado` con `calculo` (ver §4) |
+| Comprobación interna / Interfaz / No necesario | `interno` / `interfaz` / `no_necesario` (se conservan, sin valor) |
+
+Y las reglas de conversión del propio Excel: `Bloque de datos_2`.TRABAJO_n /
+PAUSA_n / *_TOTAL en minutos → `factor 1/60`; TOT_HORAS[0,2,4] = horas ON de
+T1/T2/T3 y [1,3,5] horas OFF; TIME_OF_DAY → `formato hh:mm`; unidad `%` →
+porcentaje. Las máquinas cuyo PLC es el de otra (I3A/I3B/I4A ← I1A-PLC, R3B ←
+R3A-PLC) llevan `maquina_fuente`, y las nueve sin PLC quedan como
+configuración con estado SIN ORIGEN.
+
+## 2. El modelo (`datos/planta.json`)
+
+```jsonc
+{
+  "nombre": "PSI TOPS",
+  "parametros": {
+    "antiguedad_max_s": 15,        // dato más viejo → SIN COMUNICACIÓN
+    "estado_marcha_valor": 1,      // valor de ESTADO_MAQUINA que es EN MARCHA (polaridad por confirmar)
+    "turno_planta_plc": "I1A-PLC", // cuyos TURNOn_ACT valen como turno de planta (respaldo)
+    "intervalo_ws_ms": 1000,       // mensaje `planta` por WebSocket; 0 = no
+    "ws_detalle": "resumen"        // resumen (sin `grupos`) | completo
+  },
+  "plcs": [{"nombre": "I1A-PLC", "modelo": "S7-1200", "protocolo": "S7 / PROFINET", "host": "172.16.50.12",
+            "plc_id": "172.16.50.12", "transporte": "s7comm", "rack": 0, "slot": 1,
+            "dbs": {"DB_DATA": 5, "Bloque de datos_1": 1},          // DB simbólico → número (ver §3)
+            "s7_tags": "TAG_29;%MD202;REAL\n# ESTADO_MAQUINA;DB_DATA.ESTADO_MAQUINA;<offset pendiente>;INT…"}],
+  "lineas": [{"codigo": "1", "nombre": "Línea 1", "orden": 1}],
+  "maquinas": [{
+    "codigo": "I1A", "nombre": "Integrado 1A", "familia": "Integrados", "linea": "1", "orden": 4,
+    "plc": "I1A-PLC", "maquina_fuente": "",
+    "variables": [{"codigo": "vel_salida", "tag": "\"Bloque de datos_1\".PV_VEL_HSC2", "unidad": "m/min", "grupos": ["D07","D13","D18"]}, "…"],
+    "grupos": [{"codigo": "D10", "nombre": "Producción del turno activo", "orden": 9, "campos": [
+      {"codigo": "recuadro_4_produccion_del_turno_activo", "tipo": "turno", "rol": "produccion_turno",
+       "variable": "produccion_turno", "unidad": "m",
+       "fuentes": [{"plc": "I1A-PLC", "tag": "\"Bloque de datos_2\".PRODUCCION_TURNO1", "turno": 1}, "… T2, T3"]},
+      {"codigo": "recuadro_4_subtexto_horas_en_marcha", "tipo": "turno", "rol": "horas_marcha_turno",
+       "unidad": "h", "factor": 0.016667, "conversion": "min→h (÷60)", "fuentes": ["TRABAJO_1/2/3"]}]}]
+  }],
+  "vista_planta": {"indicadores": ["fecha_hora", "turno_actual", "contador_en_marcha", "…"],
+                   "tarjetas": {"R1A": ["estado", "vel_maquina", "horometro"]}}
+}
+```
+
+Todo es editable con `PUT /planta` (valida códigos únicos, PLC existentes y
+tipos) o campo a campo con `PUT /planta/plcs/{nombre}`.
+
+## 3. Cómo se enlaza con los PLC reales
+
+* **PLC lógico → PLC del backend**: por `plc_id`, y si no por `host` (IP). Como
+  el `plc_id` por defecto del backend es la IP, basta dar de alta
+  `172.16.50.12` para que `I1A-PLC` quede enlazado. `GET /planta/resumen` dice
+  qué PLC están dados de alta y conectados; `POST /planta/plcs/alta` los da de
+  alta en bloque con el `s7_tags` de cada PLC lógico (los que no tengan lista
+  con offsets se informan y se saltan).
+* **Tag del Excel → tag del backend** (`fuente.resuelto` lo cuenta): exacto →
+  normalizado (sin comillas, espacios ni mayúsculas) → **DB simbólico →
+  número** con `plcs[].dbs` (`DB_DATA.ESTADO_MAQUINA` ⇒ `DB5.ESTADO_MAQUINA`)
+  → sufijo único → último tramo único (`ESTADO_MAQUINA`). Si hay dos tags con
+  el mismo nombre en DB distintos (PORCENTAJE_ON en DB_TOT_TURNO1/2/3) hace
+  falta `dbs`, o `tag_backend` explícito en la fuente.
+* **S7-1200 por S7comm**: los nombres de la lista `s7_tags` deben ser el último
+  tramo del tag (`ESTADO_MAQUINA;DB5;10;INT`) y los DB no optimizados; el
+  importador deja en `s7_tags` las líneas con dirección conocida y, comentadas,
+  las pendientes de offset. Con OPC UA los nombres coinciden directamente.
+* Los dos S7-300 por PROFIBUS no tienen `host`: cuando haya pasarela, pon su IP
+  en `PUT /planta/plcs/R3A-PLC` (`host`, `slot` = dirección del bus o TSAP en
+  el alta). Ver `docs/S7COMM.md`.
+
+## 4. Lo que calcula `GET /planta/estado`
+
+```jsonc
+{"type": "planta", "timestamp": "…",
+ "turno_planta": {"activo": 2, "flags": {"T1": false, "T2": true, "T3": false}, "fuente": "I1A-PLC"},
+ "contadores": {"maquinas": 25, "con_origen": 16, "en_marcha": 4, "detenidas": 0, "sin_comunicacion": 12, "sin_origen": 9},
+ "indicadores": [{"codigo": "produccion_turno_planta", "valor": 800, "texto": "800 m", "cobertura": "4/8"}, "…"],
+ "lineas": [{"codigo": "1", "nombre": "Línea 1", "cabecera": {"texto": "3 rompedoras · 2 integrados", "produccion_turno": {"valor": 200, "cobertura": "1/2"}},
+   "maquinas": [{
+     "codigo": "I1A", "nombre": "Integrado 1A", "familia": "Integrados", "orden": 4, "plc": "I1A-PLC", "plc_id": "172.16.50.12",
+     "estado": "EN MARCHA", "estado_desde": "2026-11-20T06:12:03-05:00", "motivo": "",
+     "turno_activo": 2, "turno": {"origen": "maquina", "flags": {"T1": false, "T2": true, "T3": false}},
+     "comunicacion": {"conectado": true, "valida": true, "sin_actividad_s": 0.4, "motivo": ""},
+     "resumen": {"velocidad_principal": {"valor": 12.5, "texto": "12.5 m/min"}, "produccion_turno": {"valor": 200}},
+     "tarjeta": ["…campos de la vista de planta…"],
+     "grupos": [{"codigo": "D10", "nombre": "Producción del turno activo", "campos": [
+        {"codigo": "recuadro_4_produccion_del_turno_activo", "tipo": "turno", "valor": 200, "texto": "200 m", "turno": 2,
+         "por_turno": {"T1": 100, "T2": 200, "T3": 300}, "calidad": "ok",
+         "fuentes": {"T2": {"tag": "\"Bloque de datos_2\".PRODUCCION_TURNO2", "resuelto": "db_simbolico"}}}]}]}]}]}
+```
+
+| Qué | Regla |
+|---|---|
+| **Comunicación válida** | PLC dado de alta, conectado y con actividad (dato, ciclo de lectura S7comm o `check_alive`) hace ≤ `antiguedad_max_s`. `sin_actividad_s` también sale en `GET /health`. |
+| **Estado de máquina** | SIN ORIGEN si la máquina no tiene PLC; SIN COMUNICACIÓN si la comunicación no es válida o el tag no se resuelve (prioridad sobre el valor); si no, EN MARCHA cuando `ESTADO_MAQUINA == estado_marcha_valor` (por máquina con `estado_marcha_valor`, por defecto el de `parametros`; **polaridad por confirmar**), DETENIDA en otro caso. `estado_desde` se recuerda en `datos/planta_estado.json`. |
+| **Turno activo** | `TURNO1/2/3_ACT` del PLC de la máquina (`origen: maquina`); si no los tiene (R3A, R6A…), el de `turno_planta_plc` (`origen: planta`). Varios a la vez → el primero y `ambiguo: true`. |
+| **Campo `turno`** | `valor` = fuente del turno activo; `por_turno` siempre con T1/T2/T3; sin turno → `calidad: sin_turno`. |
+| **Conversión y texto** | `valor × factor`, `decimales` por unidad (m/min 1, h 2, % 1, m 0), `texto` listo para pintar ("1.50 h", "91.5 %", "06:00"). |
+| **`calidad`** | `ok`, `sin_comunicacion`, `sin_tag` (el PLC no publica ese nombre, o es ambiguo), `sin_origen`, `sin_dato`, `sin_turno`, `no_necesario`, `interfaz`, `interno`, `calculado`, `pendiente`. |
+| **Cálculos implementados** | `fecha_hora`, `contador_en_marcha/detenidas/sin_comunicacion`, `produccion_turno_planta` (suma de Integrados con dato, con `cobertura n/m`), `horas_planta`, `cabecera_linea`, `inicio_estado`, `relacion_salida_alimentacion`, `promedio_turno` y `resumen_actual_max_min` (en memoria desde el inicio del turno o del servicio), `horas_turno_detalle`. |
+| **Pendientes** | `totales_mes` (requiere histórico con tratamiento de reinicios de los acumuladores): salen con `calidad: pendiente` y motivo. |
+
+## 5. Endpoints
+
+| Método | Ruta | Para qué |
+|---|---|---|
+| GET | `/planta` | el modelo entero (≈1 MB) |
+| PUT | `/planta` | reemplazarlo (validado) |
+| GET | `/planta/resumen` | cifras y enlace PLC lógico ↔ backend |
+| GET | `/planta/estado` · `/planta/estado/{maquina}` | estado vivo ordenado |
+| GET | `/planta/maquinas` | lista corta con estado y resumen por máquina |
+| GET | `/planta/plcs` · PUT `/planta/plcs/{nombre}` | PLC lógicos: `host`, `plc_id`, `rack`, `slot`, `transporte`, `s7_tags`, `dbs` |
+| POST | `/planta/plcs/alta` | dar de alta en el backend los PLC del modelo (`{"solo": ["I1A-PLC"]}` opcional) |
+| POST | `/planta/importar-excel` | subir el Excel (`?aplicar=false` para solo revisar; `conservar_plcs` mantiene host/dbs/s7_tags) |
+| POST | `/planta/historizar` | lista del historizador desde el modelo: `maquina` = código, `variable` = canónica, una sola vez por tag compartido |
+| POST | `/planta/sincronizar-bd` | tablas `Maquinas` y `Variables_maquina` (upsert; lo retirado se marca, no se borra) |
+
+Todo lo que modifica exige `X-API-Key`. El mensaje WebSocket `planta` se
+emite cada `parametros.intervalo_ws_ms` solo si hay clientes conectados. Por
+defecto va en modo `resumen` (`parametros.ws_detalle`): máquinas con estado,
+turno, tarjeta de planta y `resumen` por rol, **sin `grupos`** (≈60 KB con 25
+máquinas); la pantalla de detalle de una máquina pide
+`GET /planta/estado/{maquina}` (≈25 KB) al abrirse y luego se actualiza con
+los cambios de tag del propio WebSocket, o con `ws_detalle: "completo"`
+(≈600 KB por segundo, solo para pruebas). `GET /planta/estado?detalle=false`
+devuelve lo mismo que el mensaje.
+
+## 6. Orden en la base de datos
+
+`Plc_VR.maquina` guarda el **código** (`I1A`) y `Plc_VR.variable` el nombre
+canónico (`produccion_t2`, `horas_marcha_t1`, `vel_salida`…), igual que el
+modelo; `VR_maquina.tag_plc` conserva el tag real y `registro` el `plc_id`.
+Las tablas `Maquinas` (línea, familia, **orden**, PLC de origen,
+`maquina_fuente`) y `Variables_maquina` (variable, nombre, widgets, unidad,
+tag, factor) permiten ordenar y rotular cualquier consulta o Excel como la
+planta, sin tocar `Plc_VR`. Una lectura compartida (I1A-PLC) se guarda **una
+vez**, bajo `I1A`; I3A/I3B/I4A la encuentran por `maquina_fuente`.

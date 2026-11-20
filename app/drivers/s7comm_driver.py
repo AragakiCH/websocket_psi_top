@@ -13,14 +13,21 @@ Es el camino para los PLC que NO tienen servidor OPC UA:
   ┌────────────────────┬───────────────────────────────────────────────────┐
   │ Transporte         │ S7comm · TCP 102 · rack/slot (0/1 en 1200 y 1500, │
   │                    │ 0/2 en 300). Endpoint: s7://host:102/<rack>/<slot>│
+  │                    │ Otro puerto (pasarela): s7://host:1102/0/2        │
+  │                    │ TSAP propio (pasarela PROFIBUS/MPI→Ethernet):     │
+  │                    │ tsap_local / tsap_remoto en hex, p. ej. 0100/0302 │
   │ Autenticación      │ Ninguna                                           │
   │ Descubrir tags     │ NO EXISTE: S7comm lee bytes por dirección         │
   │                    │ absoluta. La lista la da el usuario (o se calcula │
   │                    │ desde las fuentes de TIA, ver s7_fuentes.py):     │
   │                    │   nombre;DB1;0;REAL   nombre;DB1;4.0;BOOL         │
   │                    │   nombre;DB1;6;STRING[20]   nombre;DB1.DBD10;DINT │
-  │ Lectura            │ Un `db_read` por DB (del primer al último byte    │
-  │                    │ usado) y se decodifica cada tag del búfer         │
+  │                    │   nombre;%DB6.DBW10;INT     nombre;DB5;8;TIME_OF_DAY│
+  │                    │ Marcas / entradas / salidas (áreas M, I, Q):      │
+  │                    │   nombre;%MD202;REAL  nombre;M10.1;BOOL           │
+  │                    │   nombre;IW64;INT     nombre;Q0.0;BOOL            │
+  │ Lectura            │ Una lectura por área+DB (del primer al último     │
+  │                    │ byte usado) y se decodifica cada tag del búfer    │
   │ Tiempo real        │ POLLING (S7comm no tiene subscription); solo se   │
   │                    │ emiten los cambios                                │
   │ Escritura          │ `db_write` de los bytes del tag (un BOOL hace     │
@@ -66,10 +73,20 @@ PUERTO_S7 = 102
 #: Tamaño en bytes de cada tipo S7. BOOL ocupa un bit (se trata aparte).
 TAMANO: Dict[str, int] = {
     "BOOL": 1, "BYTE": 1, "CHAR": 1, "SINT": 1, "USINT": 1,
-    "WORD": 2, "INT": 2, "UINT": 2,
-    "DWORD": 4, "DINT": 4, "UDINT": 4, "REAL": 4, "TIME": 4,
+    "WORD": 2, "INT": 2, "UINT": 2, "DATE": 2,
+    "DWORD": 4, "DINT": 4, "UDINT": 4, "REAL": 4, "TIME": 4, "TIME_OF_DAY": 4,
     "LWORD": 8, "LINT": 8, "ULINT": 8, "LREAL": 8,
 }
+
+#: Sinónimos IEC que admite la lista de tags (se normalizan a la clave de TAMANO).
+#: Solo nombres del propio S7/TIA: los nombres OPC UA (Float, Int16…) se
+#: rechazan a propósito para que una lista mal copiada no pase en silencio.
+ALIAS_TIPO = {"TOD": "TIME_OF_DAY"}
+
+#: Áreas de memoria del S7 que admite la lista de tags y su nombre en snap7.
+#: E/A son los nombres alemanes de I/Q (como los escribe TIA en alemán).
+AREAS = {"DB": "DB", "M": "MK", "I": "PE", "E": "PE", "Q": "PA", "A": "PA"}
+NOMBRE_AREA = {"DB": "DB", "M": "Marcas", "I": "Entradas", "Q": "Salidas"}
 
 #: Tipo S7 -> nombre que entiende `escritura.convertir` y el cliente.
 TIPO_IEC = {
@@ -77,15 +94,21 @@ TIPO_IEC = {
     "USINT": "USINT", "WORD": "WORD", "INT": "INT", "UINT": "UINT",
     "DWORD": "DWORD", "DINT": "DINT", "UDINT": "UDINT", "REAL": "REAL",
     "TIME": "DINT", "LWORD": "LWORD", "LINT": "LINT", "ULINT": "ULINT",
-    "LREAL": "LREAL", "STRING": "STRING",
+    "LREAL": "LREAL", "STRING": "STRING", "TIME_OF_DAY": "TIME_OF_DAY", "DATE": "DATE",
 }
 
+# nombre;DB1;0;REAL   nombre;DB1;4.0;BOOL   nombre;1;6;STRING[20]
 _RE_LINEA = re.compile(
-    r"^\s*([^;,\s]+)\s*[;,]\s*(DB\s*)?(\d+)(?:\.DB[XBWD])?\s*[;,]?\s*(\d+)(?:\.(\d))?"
-    r"\s*[;,]\s*([A-Za-z]+)(?:\[(\d+)\])?\s*$", re.I)
+    r"^\s*([^;,\s]+)\s*[;,]\s*%?(DB\s*)?(\d+)(?:\.DB[XBWD])?\s*[;,]?\s*(\d+)(?:\.(\d))?"
+    r"\s*[;,]\s*([A-Za-z_]+)(?:\[(\d+)\])?\s*$", re.I)
+# nombre;DB1.DBD10;DINT   nombre;%DB6.DBW10;INT   nombre;DB1.DBX4.0;BOOL
 _RE_ABS = re.compile(
-    r"^\s*([^;,\s]+)\s*[;,]\s*DB\s*(\d+)\.DB([XBWD])\s*(\d+)(?:\.(\d))?"
-    r"\s*[;,]\s*([A-Za-z]+)(?:\[(\d+)\])?\s*$", re.I)
+    r"^\s*([^;,\s]+)\s*[;,]\s*%?DB\s*(\d+)\.DB([XBWD])\s*(\d+)(?:\.(\d))?"
+    r"\s*[;,]\s*([A-Za-z_]+)(?:\[(\d+)\])?\s*$", re.I)
+# nombre;%MD202;REAL   nombre;M10.1;BOOL   nombre;M;202;REAL   nombre;IW64;INT   nombre;Q0.0;BOOL
+_RE_MIQ = re.compile(
+    r"^\s*([^;,\s]+)\s*[;,]\s*%?([MIEQA])\s*([XBWD])?\s*[;,]?\s*(\d+)(?:\.(\d))?"
+    r"\s*[;,]\s*([A-Za-z_]+)(?:\[(\d+)\])?\s*$", re.I)
 
 
 def _ahora_iso() -> str:
@@ -95,14 +118,15 @@ def _ahora_iso() -> str:
 # ====================================================================== #
 # Endpoint s7://
 # ====================================================================== #
-def endpoint_s7(host: str, rack: int = 0, slot: int = 1) -> str:
-    return f"s7://{host}:{PUERTO_S7}/{int(rack)}/{int(slot)}"
+def endpoint_s7(host: str, rack: int = 0, slot: int = 1, puerto: int = PUERTO_S7) -> str:
+    return f"s7://{host}:{int(puerto or PUERTO_S7)}/{int(rack)}/{int(slot)}"
 
 
 def parsear_endpoint_s7(texto: str) -> Tuple[str, int, int]:
     """
     `s7://192.168.0.10:102/0/1` -> ("192.168.0.10", 0, 1).
-    Admite también una IP pelada (rack 0, slot 1).
+    Admite también una IP pelada (rack 0, slot 1). El puerto lo da
+    `puerto_endpoint_s7`.
     """
     v = (texto or "").strip()
     if v.startswith("s7://"):
@@ -114,6 +138,34 @@ def parsear_endpoint_s7(texto: str) -> Tuple[str, int, int]:
     return host, rack, slot
 
 
+def puerto_endpoint_s7(texto: str) -> int:
+    """`s7://host:1102/0/2` -> 1102. Sin puerto -> 102 (una pasarela puede usar otro)."""
+    v = (texto or "").strip()
+    if v.startswith("s7://"):
+        v = v[5:]
+    m = re.match(r"^[^/:]+:(\d+)", v)
+    return int(m.group(1)) if m else PUERTO_S7
+
+
+def parsear_tsap(texto: Any) -> int:
+    """
+    TSAP en hex ("0100", "0x0302", "03.02") o entero -> int. 0 = no indicado.
+    Lanza ValueError si no es un TSAP (0x0001..0xFFFF).
+    """
+    if texto is None or texto == "":
+        return 0
+    if isinstance(texto, int):
+        v = texto
+    else:
+        t = str(texto).strip().lower().replace("0x", "").replace(".", "").replace(" ", "")
+        if not re.fullmatch(r"[0-9a-f]{1,4}", t):
+            raise ValueError(f"TSAP '{texto}' no válido: usa 4 dígitos hex, p. ej. 0100 o 0302.")
+        v = int(t, 16)
+    if not 0 <= v <= 0xFFFF:
+        raise ValueError(f"TSAP {texto} fuera de rango (0000..FFFF).")
+    return v
+
+
 @dataclass
 class TagS7:
     nombre: str
@@ -122,6 +174,7 @@ class TagS7:
     bit: int            # solo BOOL
     tipo: str           # S7 (REAL, BOOL, STRING...)
     longitud: int       # STRING[n]
+    area: str = "DB"    # DB | M (marcas) | I (entradas) | Q (salidas)
 
     @property
     def tamano(self) -> int:
@@ -130,21 +183,36 @@ class TagS7:
         return TAMANO[self.tipo]
 
     @property
+    def bloque(self) -> str:
+        """Nombre del "contenedor" para full_name/db_name: DB5, M, I, Q."""
+        return f"DB{self.db}" if self.area == "DB" else self.area
+
+    @property
     def direccion(self) -> str:
+        """Dirección absoluta al estilo TIA: DB5.DBW10, DB5.DBX4.0, MD202, M10.1, IW64, Q0.0."""
+        letra = {1: "B", 2: "W", 4: "D", 8: "D"}.get(self.tamano, "B")
+        if self.area == "DB":
+            if self.tipo == "BOOL":
+                return f"DB{self.db}.DBX{self.offset}.{self.bit}"
+            return f"DB{self.db}.DB{letra}{self.offset}"
         if self.tipo == "BOOL":
-            return f"DB{self.db}.DBX{self.offset}.{self.bit}"
-        letra = {1: "B", 2: "W", 4: "D"}.get(self.tamano, "B")
-        return f"DB{self.db}.DB{letra}{self.offset}"
+            return f"{self.area}{self.offset}.{self.bit}"
+        return f"{self.area}{letra}{self.offset}"
 
 
 def parsear_tags(texto: str) -> List[TagS7]:
     """
-    Una línea por tag. Se aceptan las dos formas:
-        temperatura;DB1;0;REAL
-        marcha;DB1;4.0;BOOL
+    Una línea por tag. Formas admitidas (separador `;` o `,`; el `%` de TIA
+    es opcional; líneas vacías o que empiezan por # se ignoran):
+        temperatura;DB1;0;REAL          DB + offset
+        marcha;DB1;4.0;BOOL             bit de un BOOL
         texto;DB1;6;STRING[20]
-        contador;DB1.DBD10;DINT
-    Separador `;` o `,`. Líneas vacías o que empiezan por # se ignoran.
+        contador;DB1.DBD10;DINT         dirección absoluta de TIA
+        estado;%DB6.DBW10;INT
+        inicio_t1;DB5;8;TIME_OF_DAY     hora del día (TOD)
+        vel_alim;%MD202;REAL            marcas (área M)
+        marcha;M10.1;BOOL               bit de marca
+        entrada;IW64;INT  salida;Q0.0;BOOL   entradas / salidas (también E/A)
     Lanza ValueError con el número de línea si alguna no se entiende.
     """
     salida: List[TagS7] = []
@@ -153,18 +221,25 @@ def parsear_tags(texto: str) -> List[TagS7]:
         l = linea.strip()
         if not l or l.startswith("#"):
             continue
+        area, db = "DB", 0
         m = _RE_ABS.match(l)
         if m:
             nombre, db, _letra, off, bit, tipo, lon = m.groups()
         else:
             m = _RE_LINEA.match(l)
-            if not m:
-                raise ValueError(
-                    f"Línea {n}: no se entiende '{l}'. Formato: nombre;DB1;offset;TIPO "
-                    f"(p. ej. temperatura;DB1;0;REAL, marcha;DB1;4.0;BOOL, "
-                    f"texto;DB1;6;STRING[20])")
-            nombre, _pref, db, off, bit, tipo, lon = m.groups()
-        tipo = tipo.upper()
+            if m:
+                nombre, _pref, db, off, bit, tipo, lon = m.groups()
+            else:
+                m = _RE_MIQ.match(l)
+                if not m:
+                    raise ValueError(
+                        f"Línea {n}: no se entiende '{l}'. Formato: nombre;DB1;offset;TIPO "
+                        f"(p. ej. temperatura;DB1;0;REAL, marcha;DB1;4.0;BOOL, "
+                        f"texto;DB1;6;STRING[20], estado;%DB6.DBW10;INT, vel;%MD202;REAL, "
+                        f"marcha;M10.1;BOOL, entrada;IW64;INT)")
+                nombre, letra_area, _letra, off, bit, tipo, lon = m.groups()
+                area = {"E": "I", "A": "Q"}.get(letra_area.upper(), letra_area.upper())
+        tipo = ALIAS_TIPO.get(tipo.upper(), tipo.upper())
         if tipo not in TAMANO and tipo != "STRING":
             raise ValueError(f"Línea {n}: tipo '{tipo}' desconocido. Válidos: "
                              f"{', '.join(sorted(TAMANO))}, STRING[n]")
@@ -175,8 +250,8 @@ def parsear_tags(texto: str) -> List[TagS7]:
         if nombre in vistos:
             raise ValueError(f"Línea {n}: el nombre '{nombre}' está repetido")
         vistos.add(nombre)
-        salida.append(TagS7(nombre=nombre, db=int(db), offset=int(off),
-                            bit=int(bit or 0), tipo=tipo, longitud=int(lon or 0)))
+        salida.append(TagS7(nombre=nombre, db=int(db or 0), offset=int(off),
+                            bit=int(bit or 0), tipo=tipo, longitud=int(lon or 0), area=area))
     return salida
 
 
@@ -191,7 +266,24 @@ _FORMATO: Dict[str, str] = {
     "WORD": ">H", "INT": ">h", "UINT": ">H",
     "DWORD": ">I", "DINT": ">i", "UDINT": ">I", "REAL": ">f", "TIME": ">i",
     "LWORD": ">Q", "LINT": ">q", "ULINT": ">Q", "LREAL": ">d",
+    "TIME_OF_DAY": ">I", "DATE": ">H",
 }
+
+
+def tod_a_texto(ms: int) -> str:
+    """TIME_OF_DAY (ms desde medianoche) -> "HH:MM:SS" (con ".mmm" solo si hay milisegundos)."""
+    ms = int(ms) % (24 * 3600 * 1000)
+    h, resto = divmod(ms, 3600_000)
+    m, resto = divmod(resto, 60_000)
+    seg, mil = divmod(resto, 1000)
+    base = f"{h:02d}:{m:02d}:{seg:02d}"
+    return f"{base}.{mil:03d}" if mil else base
+
+
+def fecha_s7_a_texto(dias: int) -> str:
+    """DATE (días desde 1990-01-01) -> "AAAA-MM-DD"."""
+    from datetime import date, timedelta
+    return (date(1990, 1, 1) + timedelta(days=int(dias))).isoformat()
 
 
 def decodificar(buf: bytearray, base: int, tag: TagS7) -> Any:
@@ -207,6 +299,10 @@ def decodificar(buf: bytearray, base: int, tag: TagS7) -> Any:
     v = struct.unpack_from(_FORMATO[t], buf, i)[0]
     if t == "CHAR":
         return chr(v & 0xFF)
+    if t == "TIME_OF_DAY":
+        return tod_a_texto(v)
+    if t == "DATE":
+        return fecha_s7_a_texto(v)
     return round(v, 6) if t == "REAL" else v
 
 
@@ -257,13 +353,69 @@ def _nuevo_cliente(timeout_ms: int):
     return cli
 
 
-def _identificar_sync(host: str, rack: int, slot: int, timeout_ms: int) -> dict:
+def _area_snap7(area: str):
+    """"DB" | "M" | "I" | "Q" -> miembro del enum de áreas de snap7 (Area en 3.x, Areas en 2.x)."""
+    import snap7
+    enum = getattr(snap7.type, "Area", None) or snap7.type.Areas
+    return getattr(enum, AREAS[area])
+
+
+def conectar_cliente(cli, host: str, rack: int, slot: int, puerto: int = PUERTO_S7,
+                     tsap_local: int = 0, tsap_remoto: int = 0) -> None:
+    """
+    Abre la conexión. Sin TSAPs es el `connect(host, rack, slot)` normal.
+
+    Con `tsap_remoto` (pasarelas PROFIBUS/MPI→Ethernet, o un PLC que exija
+    tipo de conexión OP/S7-basic) se usan los TSAP indicados tal cual:
+    `connect()` de snap7 los recalcula siempre a partir de rack/slot, así
+    que hay que entrar por debajo de él. Se contemplan las dos
+    implementaciones de python-snap7: la pura Python (3.x) y la que envuelve
+    la librería C (2.x).
+    """
+    if not tsap_remoto:
+        cli.connect(host, rack, slot, puerto)
+        return
+    tsap_local = tsap_local or 0x0100
+    if hasattr(cli, "_setup_communication"):            # python-snap7 3.x (pura Python)
+        import snap7
+        from snap7.client import ISOTCPConnection  # type: ignore
+        cli.host, cli.port, cli.rack, cli.slot = host, puerto, rack, slot
+        cli.local_tsap, cli.remote_tsap = tsap_local, tsap_remoto
+        try:
+            cli._params[snap7.type.Parameter.RemotePort] = puerto
+        except Exception:  # noqa: BLE001
+            pass
+        cli.connection = ISOTCPConnection(host=host, port=puerto, local_tsap=tsap_local,
+                                          remote_tsap=tsap_remoto)
+        try:
+            cli.connection.connect()
+            cli._setup_communication()
+            cli.connected = True
+        except Exception:
+            cli.disconnect()
+            raise
+        return
+    # python-snap7 2.x: Cli_SetConnectionParams + Cli_Connect (sin rack/slot)
+    import snap7
+    cli.set_param(snap7.type.Parameter.RemotePort, puerto)
+    cli.set_connection_params(host, tsap_local, tsap_remoto)
+    lib = getattr(cli, "_library", None) or getattr(cli, "_lib", None)
+    puntero = getattr(cli, "_pointer", None) or getattr(cli, "_s7_client", None)
+    if lib is None or puntero is None:
+        raise RuntimeError("Esta versión de python-snap7 no permite conectar con TSAP propio.")
+    resultado = lib.Cli_Connect(puntero)
+    if resultado:
+        raise ConnectionError(f"Cli_Connect devolvió el código {resultado}.")
+
+
+def _identificar_sync(host: str, rack: int, slot: int, timeout_ms: int,
+                      puerto: int = PUERTO_S7, tsap_local: int = 0, tsap_remoto: int = 0) -> dict:
     cli = _nuevo_cliente(timeout_ms)
     try:
         cli.set_connection_type(3)   # OP: no ocupa la conexión PG de TIA
     except Exception:  # noqa: BLE001
         pass
-    cli.connect(host, rack, slot, PUERTO_S7)
+    conectar_cliente(cli, host, rack, slot, puerto, tsap_local, tsap_remoto)
     try:
         # LA CONEXIÓN YA ES EL DATO. Lo de abajo (SZL) lo responden los
         # S7-300/400 y los 1500; un S7-1200 contesta "Object does not exist"
@@ -294,7 +446,8 @@ def _identificar_sync(host: str, rack: int, slot: int, timeout_ms: int) -> dict:
 
 
 async def identificar(host: str, rack: int = 0, slot: Optional[int] = None,
-                      timeout_ms: int = 2500) -> dict:
+                      timeout_ms: int = 2500, puerto: int = PUERTO_S7,
+                      tsap_local: int = 0, tsap_remoto: int = 0) -> dict:
     """
     Identidad de la CPU por S7comm. Si no se indica slot, prueba 1 (1200,
     1500) y luego 2 (300) y 0. Lanza ConnectionError si el 102 no responde.
@@ -304,14 +457,15 @@ async def identificar(host: str, rack: int = 0, slot: Optional[int] = None,
     ultimo: Optional[Exception] = None
     for s in slots:
         try:
-            return await bucle.run_in_executor(None, _identificar_sync, host, rack, s, timeout_ms)
+            return await bucle.run_in_executor(None, _identificar_sync, host, rack, s, timeout_ms,
+                                               puerto, tsap_local, tsap_remoto)
         except Exception as exc:  # noqa: BLE001
             ultimo = exc
     raise ConnectionError(f"{type(ultimo).__name__}: {ultimo}")
 
 
 def _sondear_dbs_sync(host: str, rack: int, slot: int, candidatos: List[int],
-                      timeout_ms: int) -> Dict[int, int]:
+                      timeout_ms: int, puerto: int = PUERTO_S7) -> Dict[int, int]:
     """
     {db: tamaño_en_bytes} de los DB que EXISTEN y se pueden leer.
 
@@ -320,7 +474,7 @@ def _sondear_dbs_sync(host: str, rack: int, slot: int, candidatos: List[int],
     el tamaño se acota por búsqueda exponencial + binaria sobre el offset.
     """
     cli = _nuevo_cliente(timeout_ms)
-    cli.connect(host, rack, slot, PUERTO_S7)
+    cli.connect(host, rack, slot, puerto)
     salida: Dict[int, int] = {}
     try:
         def se_lee(db: int, off: int) -> bool:
@@ -354,11 +508,11 @@ def _sondear_dbs_sync(host: str, rack: int, slot: int, candidatos: List[int],
 
 async def sondear_dbs(host: str, rack: int = 0, slot: int = 1,
                       candidatos: Optional[List[int]] = None,
-                      timeout_ms: int = 2500) -> Dict[int, int]:
+                      timeout_ms: int = 2500, puerto: int = PUERTO_S7) -> Dict[int, int]:
     """Versión async de `_sondear_dbs_sync`. Por defecto prueba DB 1..40."""
     bucle = asyncio.get_running_loop()
     lista = sorted(set(candidatos or range(1, 41)))
-    return await bucle.run_in_executor(None, _sondear_dbs_sync, host, rack, slot, lista, timeout_ms)
+    return await bucle.run_in_executor(None, _sondear_dbs_sync, host, rack, slot, lista, timeout_ms, puerto)
 
 
 # ====================================================================== #
@@ -385,6 +539,9 @@ class S7CommDriver(PlcDriver):
         self.ultimos_valores: Dict[str, TagValue] = {}
         self.tags_descubiertos: List[TagInfo] = []
         self.ultimo_cambio_ts: Dict[str, datetime] = {}
+        #: monotonic del último ciclo de lectura correcto (aunque nada cambie):
+        #: la señal de vida que usa el modelo de planta.
+        self.ultima_lectura_ok: float = 0.0
 
     # ---- datos de conexión ---------------------------------------------- #
     @property
@@ -398,6 +555,15 @@ class S7CommDriver(PlcDriver):
     @property
     def _slot(self) -> int:
         return int(self._settings.s7_slot)
+
+    @property
+    def _puerto(self) -> int:
+        return puerto_endpoint_s7(self._settings.opcua_endpoint)
+
+    @property
+    def _tsaps(self) -> Tuple[int, int]:
+        return (parsear_tsap(getattr(self._settings, "s7_tsap_local", "") or ""),
+                parsear_tsap(getattr(self._settings, "s7_tsap_remoto", "") or ""))
 
     async def _en_hilo(self, fn, *args):
         """Ejecuta una llamada bloqueante de snap7 en el executor, serializada."""
@@ -418,12 +584,13 @@ class S7CommDriver(PlcDriver):
             raise RuntimeError(
                 "Falta el paquete 'python-snap7' (pip install python-snap7). "
                 "Es el cliente S7comm para PLCs Siemens sin OPC UA.") from exc
-        host, rack, slot = self._host, self._rack, self._slot
+        host, rack, slot, puerto = self._host, self._rack, self._slot, self._puerto
+        tsap_local, tsap_remoto = self._tsaps
         timeout_ms = int(float(self._settings.s7_connect_timeout) * 1000)
 
         def abrir():
             cli = _nuevo_cliente(timeout_ms)
-            cli.connect(host, rack, slot, PUERTO_S7)
+            conectar_cliente(cli, host, rack, slot, puerto, tsap_local, tsap_remoto)
             try:
                 info = cli.get_cpu_info()
                 modelo = bytes(info.ModuleTypeName).decode("latin-1").strip("\x00 ")
@@ -434,14 +601,17 @@ class S7CommDriver(PlcDriver):
         try:
             self._cli, self.modelo = await self._en_hilo(abrir)
         except Exception as exc:  # noqa: BLE001
+            via = f"TSAP {tsap_local:04X}/{tsap_remoto:04X}" if tsap_remoto else f"rack {rack}, slot {slot}"
             raise ConnectionError(
-                f"No se pudo abrir S7comm con {host} (rack {rack}, slot {slot}, "
-                f"puerto 102): {exc}. Revisa la IP, el slot (1 en S7-1200/1500, "
-                f"2 en S7-300) y que no haya un firewall en el 102.") from exc
+                f"No se pudo abrir S7comm con {host} ({via}, puerto {puerto}): {exc}. "
+                f"Revisa la IP, el slot (1 en S7-1200/1500, 2 en S7-300; en una pasarela "
+                f"PROFIBUS/MPI suele ser la dirección del bus) y que no haya un firewall "
+                f"en el {puerto}.") from exc
         self._connected = True
-        self.info_plc = {"modelo": self.modelo, "familia": familia_de(self.modelo)}
-        logger.info("S7comm conectado a %s (rack %d, slot %d): %s",
-                    host, rack, slot, self.modelo or "CPU desconocida")
+        self.info_plc = {"modelo": self.modelo, "familia": familia_de(self.modelo),
+                         "puerto": puerto, "tsap_remoto": f"{tsap_remoto:04X}" if tsap_remoto else ""}
+        logger.info("S7comm conectado a %s:%d (rack %d, slot %d%s): %s", host, puerto, rack, slot,
+                    f", TSAP {tsap_remoto:04X}" if tsap_remoto else "", self.modelo or "CPU desconocida")
 
     async def disconnect(self) -> None:
         await self._detener_lectura()
@@ -493,8 +663,8 @@ class S7CommDriver(PlcDriver):
         self.tags_descubiertos = []
         for t in lista:
             node_id = t.direccion
-            info = TagInfo(name=t.nombre, full_name=f"DB{t.db}.{t.nombre}", node_id=node_id,
-                           data_type=TIPO_IEC[t.tipo], db_name=f"DB{t.db}")
+            info = TagInfo(name=t.nombre, full_name=f"{t.bloque}.{t.nombre}", node_id=node_id,
+                           data_type=TIPO_IEC[t.tipo], db_name=t.bloque)
             self._tags_s7[node_id] = t
             self.tag_por_nodeid[node_id] = info
             self.tags_descubiertos.append(info)
@@ -510,39 +680,40 @@ class S7CommDriver(PlcDriver):
                 f"En TIA Portal: (1) CPU → Protección → 'Permitir acceso PUT/GET' "
                 f"marcado; (2) en cada DB, 'Acceso optimizado al bloque' "
                 f"DESMARCADO; (3) compilar y cargar.") from exc
-        logger.info("S7comm %s: %d tags en %d DB(s).", self._host,
-                    len(self.tags_descubiertos), len({t.db for t in lista}))
+        logger.info("S7comm %s: %d tags en %d área(s)/DB(s).", self._host,
+                    len(self.tags_descubiertos), len({(t.area, t.db) for t in lista}))
         return list(self.tags_descubiertos)
 
     # ================================================================== #
     # Lectura en bloque por DB
     # ================================================================== #
-    def _rangos(self, tags: List[TagInfo]) -> Dict[int, Tuple[int, int]]:
-        """Por DB: (primer byte, tamaño) que cubre todos sus tags."""
-        rangos: Dict[int, Tuple[int, int]] = {}
+    def _rangos(self, tags: List[TagInfo]) -> Dict[Tuple[str, int], Tuple[int, int]]:
+        """Por (área, DB): (primer byte, tamaño) que cubre todos sus tags."""
+        rangos: Dict[Tuple[str, int], Tuple[int, int]] = {}
         for info in tags:
             t = self._tags_s7.get(info.node_id)
             if t is None:
                 continue
-            ini, fin = rangos.get(t.db, (t.offset, t.offset + t.tamano))
-            rangos[t.db] = (min(ini, t.offset), max(fin, t.offset + t.tamano))
-        return {db: (ini, fin - ini) for db, (ini, fin) in rangos.items()}
+            clave = (t.area, t.db)
+            ini, fin = rangos.get(clave, (t.offset, t.offset + t.tamano))
+            rangos[clave] = (min(ini, t.offset), max(fin, t.offset + t.tamano))
+        return {clave: (ini, fin - ini) for clave, (ini, fin) in rangos.items()}
 
     async def _leer_todo(self, tags: List[TagInfo]) -> Dict[str, Any]:
-        """{node_id: valor} leyendo cada DB una sola vez."""
+        """{node_id: valor} leyendo cada área/DB una sola vez."""
         rangos = self._rangos(tags)
         cli = self._cli
 
         def leer():
-            return {db: (ini, bytearray(cli.db_read(db, ini, tam)))
-                    for db, (ini, tam) in rangos.items()}
+            return {clave: (ini, bytearray(cli.read_area(_area_snap7(clave[0]), clave[1], ini, tam)))
+                    for clave, (ini, tam) in rangos.items()}
         bufs = await self._en_hilo(leer)
         salida: Dict[str, Any] = {}
         for info in tags:
             t = self._tags_s7.get(info.node_id)
-            if t is None or t.db not in bufs:
+            if t is None or (t.area, t.db) not in bufs:
                 continue
-            base, buf = bufs[t.db]
+            base, buf = bufs[(t.area, t.db)]
             try:
                 salida[info.node_id] = decodificar(buf, base, t)
             except Exception as exc:  # noqa: BLE001
@@ -601,6 +772,7 @@ class S7CommDriver(PlcDriver):
         if not self._callback:
             return
         leidos = await self._leer_todo(tags)
+        self.ultima_lectura_ok = time.monotonic()
         for info in tags:
             if info.node_id not in leidos:
                 continue
@@ -676,10 +848,11 @@ class S7CommDriver(PlcDriver):
         cli = self._cli
 
         def escribir():
+            area = _area_snap7(t.area)
             actual = bytearray()
             if t.tipo == "BOOL":
-                actual = bytearray(cli.db_read(t.db, t.offset, 1))
-            cli.db_write(t.db, t.offset, codificar(t, convertido, actual))
+                actual = bytearray(cli.read_area(area, t.db, t.offset, 1))
+            cli.write_area(area, t.db, t.offset, codificar(t, convertido, actual))
         try:
             await self._en_hilo(escribir)
         except Exception as exc:  # noqa: BLE001

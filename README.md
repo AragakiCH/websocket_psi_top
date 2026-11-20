@@ -107,6 +107,7 @@ app/
     settings.py             Configuración (env / .env, prefijo PLC_) + copia por PLC
     rutas.py                Carpeta de datos (desarrollo: ./datos; empaquetado: ProgramData)
     tags_filter.yaml        Filtro opcional de DBs para OPC UA
+    planta_psi_tops.json    Modelo de planta inicial (25 máquinas, 12 PLC) importado del Excel
   drivers/                  ← protocolo. Lo único que sabe de OPC UA o de snap7
     plc_driver.py           Interfaz abstracta PlcDriver + TagInfo / TagValue
     opcua_driver.py         Siemens por OPC UA (browse, subscription, read/write)
@@ -116,6 +117,8 @@ app/
     registry.py             Fábrica: transporte → clase de driver (punto de extensión)
   core/                     ← orquestación, independiente del protocolo
     plc_manager.py          Multi-PLC: alta/baja/cambio, snapshot, health, escritura, intervalos por variable
+    planta.py               Modelo de planta: líneas → máquinas → widgets → campos; estado vivo ordenado
+    planta_importador.py    Excel de equivalencias (TIA → PSI TOPS) → modelo de planta
     historizador.py         Observador WS → filas de Plc_VR + VR_maquina en lotes (cambios o muestreo)
     grabador.py             Grabaciones en vivo a Excel (muestreo/cambios), ficheros en exportaciones/
     subscription_handler.py Por PLC: conectar → browse → subscribe, watchdog, reconexión, reconciliación
@@ -125,7 +128,7 @@ app/
     auditoria.py            Registro JSONL de quién hizo qué (hilo aparte, rotación)
   db/                       ← SQL Server (pymssql, sin ODBC)
     conexion.py             ConexionDb: config cifrada, pool, supervisor con reconexión automática
-    repositorios.py         UsuariosRepo, TurnosRepo, PlcVrRepo (+VR_maquina), SQL parametrizado
+    repositorios.py         UsuariosRepo, TurnosRepo, PlcVrRepo (+VR_maquina), MaquinasRepo, SQL parametrizado
   export/
     excel.py                Libro .xlsx presentable: Información, Datos, Registros, Estadísticas, Tendencia
   stores/                   ← persistencia en JSON, escritura atómica, tolerante a corrupción
@@ -136,7 +139,8 @@ app/
   api/                      ← HTTP / WebSocket
     plc_routes.py           /health /plcs /discover /tags /browse /auditoria /plcs/{id}/intervalos
     db_routes.py            /db/conexion (vive en el backend) /db/tablas
-    crud_routes.py          /usuarios /turnos /plc-vr /vr-maquina
+    crud_routes.py          /usuarios /turnos /plc-vr /vr-maquina /maquinas (catálogo de planta)
+    planta_routes.py        /planta (modelo, estado ordenado, PLC lógicos, importar Excel, historizar, BD)
     historico_routes.py     /historico (qué tags se guardan en la BD, iniciar/detener)
     export_routes.py        /export/variables /export/excel (elegir variables o todo) /export/grabaciones /export/ficheros
     siemens_routes.py       /siemens/identificar /sondear-dbs /importar /validar-tags
@@ -144,9 +148,9 @@ app/
     websocket_routes.py     /ws
     deps.py                 Inyección de dependencias y clave de API
 tests/                      pytest: conversión, S7comm, fuentes TIA y API de punta a punta (driver falso)
-tools/                      simulador_opcua.py · simulador_s7.py · cliente_ws.py
+tools/                      simulador_opcua.py · simulador_s7.py · cliente_ws.py · importar_planta.py
 scripts/                    setup / run / test para Windows y Linux
-docs/                       ARQUITECTURA · API · OPCUA · S7COMM · ESCRITURA · EXTENDER
+docs/                       ARQUITECTURA · API · OPCUA · S7COMM · ESCRITURA · EXTENDER · PLANTA (+ planta/: Excel de equivalencias e inventario)
 ```
 
 ---
@@ -169,6 +173,8 @@ Todo por variables de entorno o `.env` con prefijo `PLC_`
 | `PLC_AUTOSTART_PLCS` | `false` | Conectar también `PLC_STATIC_ENDPOINTS` / escanear al arrancar |
 | `PLC_DB_HOST` … `PLC_DB_PASSWORD` | *(vacío)* | Conexión inicial a SQL Server si aún no se configuró por `POST /db/conexion` |
 | `PLC_EXPORT_DIR` | `<datos>/exportaciones` | Dónde se dejan los .xlsx (en el NAS, un share) |
+| `PLC_CORS_ORIGINS` | `*` | Orígenes web permitidos: `*` (cualquiera, responde con el origen concreto, así valen también peticiones con credenciales), lista separada por comas o JSON |
+| `PLC_PLANTA_INICIAL` | `app/config/planta_psi_tops.json` | Modelo de planta que se carga si aún no existe `datos/planta.json` (vacío = sin planta) |
 
 ---
 
@@ -186,6 +192,9 @@ Todo por variables de entorno o `.env` con prefijo `PLC_`
 {"type":"status","plc":"Linea1","status":"reconectando","error":"…"}
 {"type":"plc_removed","plc_removed":"Linea1"}
 {"type":"presence","usuarios":[{"usuario":"ana"}],"num_clientes":2}
+
+// Estado de planta ordenado (cada 1 s si hay clientes; lo mismo que GET /planta/estado)
+{"type":"planta","contadores":{"en_marcha":4,"detenidas":0,"sin_comunicacion":12,"sin_origen":9},"lineas":[…]}
 ```
 
 Comandos del cliente: `{"tipo":"ping"}`, `{"tipo":"snapshot"}` y
@@ -208,4 +217,5 @@ en [`docs/API.md`](docs/API.md).
 | [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md) | Servicio de Windows / systemd, carpeta de datos, copias de seguridad, problemas frecuentes |
 | [`docs/API_DB.md`](docs/API_DB.md) | Conexión con SQL Server (vive en el backend) y CRUD de Usuarios, Turnos, Plc_VR, VR_maquina |
 | [`docs/HISTORICO.md`](docs/HISTORICO.md) | Historizador PLC → BD, grabaciones y Excel, intervalo de muestreo por variable, `plc_id` = IP |
+| [`docs/PLANTA.md`](docs/PLANTA.md) | Modelo de planta: importar el Excel de equivalencias, PLC lógicos, estado EN MARCHA / DETENIDA / SIN COMUNICACIÓN / SIN ORIGEN, turnos, `GET /planta/estado`, catálogo en BD |
 | [`db/README.md`](db/README.md) | Base de datos SQL Server 2022 en el NAS (Container Station): esquema, despliegue, conexión, copias |

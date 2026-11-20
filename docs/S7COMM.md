@@ -39,19 +39,35 @@ paro;DB1;4.1;BOOL
 contador;DB1;6;DINT
 texto;DB1;10;STRING[20]        ← STRING con longitud máxima
 velocidad;DB1.DBW32;INT        ← también vale la dirección absoluta
+estado;%DB6.DBW10;INT          ← con el % de TIA, igual
+turno1_ini;DB5;8;TIME_OF_DAY   ← hora del día (TOD): se entrega "06:00:00"
+vel_alim;%MD202;REAL           ← MARCAS (área M): MD/MW/MB + offset
+marcha_m;M10.1;BOOL            ← bit de marca
+entrada;IW64;INT               ← entradas (I o E) y salidas (Q o A)
+salida;Q0.0;BOOL
 # las líneas con # se ignoran
 ```
 
 Separador `;` o `,`. Tipos: `BOOL BYTE CHAR SINT USINT WORD INT UINT DWORD
-DINT UDINT REAL TIME LWORD LINT ULINT LREAL STRING[n]`. `TIME` se expone
-como `DINT` (ms). `DTL`, `DATE_AND_TIME`, `WSTRING` no se soportan como
-valor (el importador reserva su espacio y avisa).
+DINT UDINT REAL TIME TIME_OF_DAY (TOD) DATE LWORD LINT ULINT LREAL
+STRING[n]`. `TIME` se expone como `DINT` (ms). `TIME_OF_DAY` se entrega
+como texto `HH:MM:SS` (con `.mmm` si hay milisegundos) y se escribe con
+`"HH:MM"`, `"HH:MM:SS"` o milisegundos; `DATE` como `AAAA-MM-DD`. `DTL`,
+`DATE_AND_TIME`, `WSTRING` no se soportan como valor (el importador reserva
+su espacio y avisa).
+
+Áreas: `DB` (lo normal), `M` marcas, `I`/`E` entradas, `Q`/`A` salidas.
+Cada área se lee en bloque igual que un DB (una petición del primer al
+último byte usado). Un `REAL` en `%MD202` (variable global de TIA sin copia
+en DB) se lee tal cual; no hace falta tocar el programa del PLC.
 
 Validar antes del alta: `POST /siemens/validar-tags`. El error lleva el
 número de línea.
 
-El `full_name` del tag queda `DB<n>.<nombre>` (ej. `DB1.temperatura`) y el
-`node_id` es la dirección absoluta (`DB1.DBD0`, `DB1.DBX4.0`, `DB1.DBB10`).
+El `full_name` del tag queda `DB<n>.<nombre>` (ej. `DB1.temperatura`) o
+`M.<nombre>` / `I.<nombre>` / `Q.<nombre>` para las otras áreas, y el
+`node_id` es la dirección absoluta (`DB1.DBD0`, `DB1.DBX4.0`, `MD202`,
+`M10.1`, `IW64`).
 
 ### Calcular la lista desde TIA (recomendado)
 
@@ -92,13 +108,47 @@ La respuesta trae `s7_tags` listo para `POST /plcs`.
 
 | Paso | Detalle |
 |---|---|
-| Conectar | `snap7.client.Client().connect(host, rack, slot, 102)` con `PingTimeout`/`RecvTimeout` = `PLC_S7_CONNECT_TIMEOUT`. Lee el modelo con `get_cpu_info` (SZL); un S7-1200 suele no responderlo. |
+| Conectar | `snap7.client.Client().connect(host, rack, slot, puerto)` con `PingTimeout`/`RecvTimeout` = `PLC_S7_CONNECT_TIMEOUT`; con `tsap_remoto` se abre la conexión ISO-on-TCP con esos TSAP (pasarelas). Lee el modelo con `get_cpu_info` (SZL); un S7-1200 suele no responderlo. |
 | «Browse» | Parsea `s7_tags`, construye el catálogo y hace **una lectura de prueba**: si un DB es optimizado o PUT/GET está cerrado, el alta falla con un mensaje que dice qué marcar en TIA, en vez de dejar un PLC «conectado» sin datos. |
-| Lectura | Por cada DB, **un solo `db_read`** del primer al último byte usado por sus tags, y se decodifica cada tag del búfer (big-endian, `struct`). Independiente de `snap7.util`. |
+| Lectura | Por cada área+DB (`DB5`, `M`, `I`, `Q`), **una sola `read_area`** del primer al último byte usado por sus tags, y se decodifica cada tag del búfer (big-endian, `struct`). Independiente de `snap7.util`. |
 | Tiempo real | **Polling** cada `PLC_S7_POLL_INTERVAL_MS` (mín. 50). Solo se emite lo que cambia respecto al último valor. `source_ts` = hora de lectura. Tres fallos seguidos → se da la conexión por caída y el supervisor reconecta. |
 | Hilos | snap7 es síncrono: cada llamada va al executor con un lock por driver. |
-| Escritura | `convertir(valor, tipo)` → `db_write` de los bytes del tag. Un `BOOL` hace lectura-modificación-escritura de su byte (los bits vecinos no se tocan). `STRING` escribe `[máx][len][chars]` truncando a la longitud. Luego **relee**. |
+| Escritura | `convertir(valor, tipo)` → `write_area` de los bytes del tag. Un `BOOL` hace lectura-modificación-escritura de su byte (los bits vecinos no se tocan). `STRING` escribe `[máx][len][chars]` truncando a la longitud. Luego **relee**. |
 | Identificar | `identificar(host, rack, slot)`: conecta como OP (no ocupa la conexión PG de TIA), SZL → modelo, nombre, serie, estado RUN/STOP. Funciona sin PUT/GET ni DBs estándar. |
+
+## S7-300 por PROFIBUS/MPI: pasarelas, puerto y TSAP
+
+Desde el backend solo hay Ethernet. Un S7-300 que cuelga de PROFIBUS (o
+MPI) se alcanza de tres maneras, de mejor a peor:
+
+1. **La CPU tiene puerto Ethernet** (`CPU 31x-2 PN/DP`) o hay un **CP343-1**
+   en el bastidor: alta normal con `slot` 2 (CPU) y, si es por CP, el slot
+   del CP. Mira el nº de referencia de la CPU en TIA antes de comprar nada.
+2. **Pasarela PROFIBUS/MPI → Ethernet** de terceros (Helmholz NETLink PRO
+   Compact, Process-Informatik S7-LAN, Deltalogic ACCON-NetLink-PRO…). Se
+   enchufa al conector DP, recibe una IP y habla S7comm. Una sola sirve
+   para todos los participantes del bus. Cómo se elige el destino depende
+   del modelo:
+   * **Por rack/slot**: la pasarela interpreta el `slot` como dirección del
+     bus (NETLink: rack 0, slot = dirección MPI/DP). Alta:
+     `{"host": "IP_PASARELA", "transporte": "s7comm", "rack": 0, "slot": 10, "plc_id": "R3A-PLC", ...}`
+     y otro PLC con `slot: 11` para la segunda CPU. El `plc_id` hay que
+     darlo explícito porque las dos comparten IP.
+   * **Por TSAP**: la pasarela documenta un TSAP remoto por destino (p. ej.
+     `0302` = conexión OP, rack 0, slot 2; algunos usan `1001`, `1002`…).
+     Alta con `"tsap_local": "0100", "tsap_remoto": "0302"`. Con TSAP
+     explícito el rack/slot no se usa para la conexión (sí se guarda).
+   * **Puerto distinto del 102**: `"host": "s7://IP_PASARELA:1102/0/2"` o
+     `"puerto": 1102`. El puerto queda en el endpoint (`s7://host:1102/0/2`).
+3. **IE/PB Link PN IO** de Siemens: funciona con STEP 7/HMI porque usa
+   *S7 routing*, que snap7 **no** implementa. Evítalo para este backend.
+
+Alternativa sin pasarela: que un S7-1200 con un CM 1243-5 (maestro DP) copie
+los pocos datos del S7-300 a un DB propio y el backend los lea del 1200.
+
+En S7-300 las direcciones ya son absolutas (`%DB6.DBW10`, `%DB100.DBD242`):
+no hay DBs optimizados ni nada que marcar en TIA, salvo PUT/GET si la CPU
+es reciente.
 
 ## Rendimiento y límites
 
@@ -116,6 +166,8 @@ La respuesta trae `s7_tags` listo para `POST /plcs`.
 | Síntoma | Causa probable | Qué hacer |
 |---|---|---|
 | `No se pudo abrir S7comm… Connection refused` | IP/slot incorrectos, firewall en el 102 | Ping; `/siemens/identificar`; slot 1 (1200/1500) o 2 (300) |
+| Conecta a la pasarela pero `no se pueden leer los DB` | La pasarela no sabe a qué CPU del bus ir | `slot` = dirección DP/MPI de la CPU, o el `tsap_remoto` que indique su manual |
+| `TSAP 'xx' no válido` al dar de alta | Formato | 4 dígitos hex: `0100`, `0302` |
 | `Conectado… pero no se pueden leer los DB` | DB optimizado o PUT/GET cerrado | Pasos 1-2 de TIA; compilar y cargar |
 | Valores absurdos (números enormes, booleanos cambiados) | Offsets o tipos equivocados | Recalcular con `/siemens/importar`; comparar con la columna Offset de TIA |
 | `Línea N: …` al dar de alta | Sintaxis de `s7_tags` | `/siemens/validar-tags` |

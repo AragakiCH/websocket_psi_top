@@ -61,12 +61,13 @@ está activa y los intervalos configurados.
 | Campo | Tipo | Notas |
 |---|---|---|
 | `host` | str | IP, hostname, `opc.tcp://ip:4840` o `s7://ip:102/rack/slot` |
-| `puerto` | int | OPC UA (defecto 4840). Se ignora en S7comm |
+| `puerto` | int | OPC UA (defecto 4840). En S7comm, 102 salvo que indiques otro (pasarela con puerto propio) |
 | `transporte` | `opcua` \| `s7comm` | Vacío = `PLC_SIEMENS_TRANSPORTE`. Se deduce del prefijo de `host` |
 | `nombre` | str | Nombre informativo (no es el id) |
 | `plc_id` | str | Identificador en la API y el WebSocket. Vacío = la IP |
 | `rack`, `slot` | int | S7comm. Slot 1 en S7-1200/1500, 2 en S7-300 |
-| `s7_tags` | str | S7comm, obligatorio. Una línea por tag: `nombre;DB1;offset;TIPO` |
+| `s7_tags` | str | S7comm, obligatorio. Una línea por tag: `nombre;DB1;offset;TIPO`, `nombre;%DB6.DBW10;INT`, `nombre;%MD202;REAL` (área M), `nombre;DB5;8;TIME_OF_DAY` |
+| `tsap_local`, `tsap_remoto` | str (hex) | S7comm con pasarela PROFIBUS/MPI→Ethernet o tipo de conexión propio, p. ej. `0100` / `0302`. Vacíos = de rack/slot |
 | `usuario`, `password` | str | OPC UA con autenticación (opcional) |
 
 ```json
@@ -187,6 +188,17 @@ Si falla la validación previa, no se escribe nada y responde 400/403/404/409.
 
 ---
 
+## Planta y catálogo
+
+El modelo de planta (líneas → máquinas → widgets → campos, estado EN MARCHA /
+DETENIDA / SIN COMUNICACIÓN / SIN ORIGEN, turnos, conversiones) tiene su
+propio documento: [`PLANTA.md`](PLANTA.md). Rutas: `GET/PUT /planta`,
+`GET /planta/resumen`, `GET /planta/estado[/{maquina}]`, `GET /planta/maquinas`,
+`GET /planta/plcs`, `PUT /planta/plcs/{nombre}`, `POST /planta/plcs/alta`,
+`POST /planta/importar-excel`, `POST /planta/historizar`,
+`POST /planta/sincronizar-bd`. El catálogo en SQL Server (`/maquinas`,
+`/maquinas/{codigo}/variables`) está en [`API_DB.md`](API_DB.md).
+
 ## WebSocket `/ws`
 
 `ws://host:8000/ws?plc=<id>&api_key=<k>&usuario=<nombre>` (todos opcionales).
@@ -200,6 +212,7 @@ Si falla la validación previa, no se escribe nada y responde 400/403/404/409.
 | `status` | cambia el estado de un PLC | `{"type":"status","plc","status":"conectado"\|"reconectando","error"?}` |
 | `plc_removed` | alguien quitó un PLC | `{"type":"plc_removed","plc_removed":"id"}` |
 | `presence` | entra/sale un cliente | `{"type":"presence","usuarios":[{"usuario"}],"num_clientes"}` |
+| `planta` | cada `parametros.intervalo_ws_ms` (1 s) mientras haya clientes | lo mismo que `GET /planta/estado`: `{"type":"planta","contadores","turno_planta","indicadores":[…],"lineas":[{"maquinas":[{"codigo","estado","grupos":[…]}]}]}` (ver `docs/PLANTA.md`) |
 | `pong` | respuesta a `ping` | `{"tipo":"pong","id"}` |
 | `write.result` | respuesta a `write` | `{"tipo":"write.result","id","ok",…igual que POST /escritura…}` o `{"ok":false,"codigo":"denegado"\|"invalido"\|"no_existe"\|"sin_conexion"\|"no_autorizado"\|"error","error":"…"}` |
 

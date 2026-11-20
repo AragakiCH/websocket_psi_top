@@ -14,6 +14,8 @@
 │                               │       · snapshot en memoria                │
 │                               └── ConnectionManager (clientes WS,          │
 │                                   broadcast concurrente, observadores)     │
+│                  Planta (modelo líneas→máquinas→widgets→campos; estado     │
+│                  ordenado a partir del snapshot) · Historizador · Grabador │
 ├──────────────────────────────────────────────────────────────────────────┤
 │  drivers/        PlcDriver (ABC) ← OpcUaDriver (asyncua)                   │
 │                                  ← S7CommDriver (python-snap7)             │

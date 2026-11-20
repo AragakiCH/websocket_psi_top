@@ -42,6 +42,11 @@ RANGOS_ENTEROS = {
 
 TIPOS_REALES = {"Float", "Double"}
 TIPOS_TEXTO = {"String", "LocalizedText", "XmlElement"}
+# Tipos de fecha/hora del S7 que el driver S7comm entrega como texto:
+#   TimeOfDay  TIME_OF_DAY (TOD): ms desde medianoche -> "HH:MM:SS[.mmm]"
+#   Date       DATE: días desde 1990-01-01 -> "AAAA-MM-DD"
+TIPOS_FECHA = {"TimeOfDay", "Date"}
+MS_DIA = 24 * 60 * 60 * 1000
 
 TEXTO_VERDADERO = {"true", "1", "on", "si", "sí", "verdadero", "activo", "high"}
 TEXTO_FALSO = {"false", "0", "off", "no", "falso", "inactivo", "low"}
@@ -58,6 +63,7 @@ ALIAS_IEC = {
     "LINT": "Int64", "ULINT": "UInt64", "LWORD": "UInt64",
     "REAL": "Float", "LREAL": "Double",
     "STRING": "String", "WSTRING": "String",
+    "TIME_OF_DAY": "TimeOfDay", "TOD": "TimeOfDay", "DATE": "Date",
 }
 
 
@@ -146,15 +152,71 @@ def convertir(valor: Any, data_type: str) -> Any:
             return str(valor)
         raise ErrorDeTipo(f"No se puede escribir {type(valor).__name__} en un tag de texto.")
 
+    # ---- Hora del día (TOD) y fecha -------------------------------------
+    if tipo == "TimeOfDay":
+        return a_ms_del_dia(valor)
+    if tipo == "Date":
+        return a_dias_s7(valor)
+
     # ---- Desconocido ----------------------------------------------------
     raise ErrorDeTipo(
         f"Tipo de dato '{data_type}' no soportado para escritura. "
         f"Soportados: Boolean, {', '.join(sorted(RANGOS_ENTEROS))}, "
-        f"{', '.join(sorted(TIPOS_REALES))}, {', '.join(sorted(TIPOS_TEXTO))}.")
+        f"{', '.join(sorted(TIPOS_REALES))}, {', '.join(sorted(TIPOS_TEXTO))}, "
+        f"TimeOfDay (TIME_OF_DAY), Date.")
+
+
+def a_ms_del_dia(valor: Any) -> int:
+    """
+    TIME_OF_DAY: acepta "HH:MM", "HH:MM:SS", "HH:MM:SS.mmm", "TOD#06:00:00"
+    o un entero de milisegundos. Devuelve ms desde medianoche (0..86399999).
+    """
+    if isinstance(valor, bool):
+        raise ErrorDeTipo("Un TIME_OF_DAY no puede ser un booleano.")
+    if isinstance(valor, (int, float)):
+        ms = int(valor)
+    elif isinstance(valor, str):
+        v = valor.strip().upper().removeprefix("TOD#").removeprefix("TIME_OF_DAY#")
+        partes = v.split(":")
+        if not 2 <= len(partes) <= 3:
+            raise ErrorDeTipo(f"'{valor}' no es una hora válida. Usa HH:MM, HH:MM:SS o HH:MM:SS.mmm.")
+        try:
+            h, m = int(partes[0]), int(partes[1])
+            seg = float(partes[2].replace(",", ".")) if len(partes) == 3 else 0.0
+        except ValueError:
+            raise ErrorDeTipo(f"'{valor}' no es una hora válida. Usa HH:MM, HH:MM:SS o HH:MM:SS.mmm.")
+        if not (0 <= h <= 23 and 0 <= m <= 59 and 0 <= seg < 60):
+            raise ErrorDeTipo(f"'{valor}' se sale del rango 00:00:00 a 23:59:59.999.")
+        ms = int(round((h * 3600 + m * 60 + seg) * 1000))
+    else:
+        raise ErrorDeTipo(f"No se puede escribir {type(valor).__name__} en un TIME_OF_DAY.")
+    if not 0 <= ms < MS_DIA:
+        raise ErrorDeTipo(f"{ms} ms se sale de un día (0 a {MS_DIA - 1}).")
+    return ms
+
+
+def a_dias_s7(valor: Any) -> int:
+    """DATE: acepta "AAAA-MM-DD", "D#1990-01-01" o días desde 1990-01-01 (0..65535)."""
+    from datetime import date
+    if isinstance(valor, bool):
+        raise ErrorDeTipo("Un DATE no puede ser un booleano.")
+    if isinstance(valor, (int, float)):
+        dias = int(valor)
+    elif isinstance(valor, str):
+        v = valor.strip().upper().removeprefix("D#").removeprefix("DATE#")
+        try:
+            dias = (date.fromisoformat(v) - date(1990, 1, 1)).days
+        except ValueError:
+            raise ErrorDeTipo(f"'{valor}' no es una fecha válida. Usa AAAA-MM-DD.")
+    else:
+        raise ErrorDeTipo(f"No se puede escribir {type(valor).__name__} en un DATE.")
+    if not 0 <= dias <= 65535:
+        raise ErrorDeTipo("La fecha se sale del rango de un DATE (1990-01-01 a 2169-06-06).")
+    return dias
 
 
 def es_escribible(data_type: str) -> bool:
     """¿Sabe este módulo convertir a ese tipo? Para avisar al configurar."""
     tipo = normalizar_tipo(data_type)
     return (tipo == "Boolean" or tipo in RANGOS_ENTEROS
-            or tipo in TIPOS_REALES or tipo in TIPOS_TEXTO)
+            or tipo in TIPOS_REALES or tipo in TIPOS_TEXTO or tipo in TIPOS_FECHA)

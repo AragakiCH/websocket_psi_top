@@ -416,3 +416,163 @@ class PlcVrRepo:
             f"FROM dbo.VR_maquina v JOIN dbo.Plc_VR p ON p.id = v.id_plc_VR {cond} "
             "ORDER BY v.id DESC OFFSET %s ROWS FETCH NEXT %s ROWS ONLY", params + [off, lim])
         return {"total": total, "pagina": pagina, "limite": lim, "items": [_limpiar(f) for f in filas]}
+
+
+# ====================================================================== #
+# Catálogo de planta: Maquinas y Variables_maquina
+# ====================================================================== #
+class MaquinasRepo:
+    """
+    Catálogo de máquinas (con su orden de planta) y de variables por máquina.
+    Lo alimenta el modelo de planta (POST /planta/sincronizar-bd) y lo
+    consumen las consultas/Excel para ordenar y rotular `Plc_VR.maquina` /
+    `Plc_VR.variable`. También tiene CRUD propio (/maquinas).
+    """
+    COLUMNAS = ("id", "codigo", "nombre", "familia", "linea", "orden", "plc_origen", "plc_host",
+                "maquina_fuente", "estado", "observacion", "actualizado")
+    EDITABLES = ("codigo", "nombre", "familia", "linea", "orden", "plc_origen", "plc_host", "maquina_fuente",
+                 "estado", "observacion")
+    VAR_COLUMNAS = ("id", "codigo_maquina", "variable", "nombre", "grupo", "orden", "unidad", "tag_plc", "plc",
+                    "tipo", "factor", "activo")
+    VAR_EDITABLES = ("variable", "nombre", "grupo", "orden", "unidad", "tag_plc", "plc", "tipo", "factor", "activo")
+
+    def __init__(self, db: ConexionDb) -> None:
+        self.db = db
+
+    # ---- máquinas ----------------------------------------------------- #
+    async def listar(self, linea: str = "", familia: str = "", estado: str = "") -> List[dict]:
+        cond, params = ["1=1"], []
+        if linea:
+            cond.append("m.linea = %s"); params.append(linea)
+        if familia:
+            cond.append("m.familia = %s"); params.append(familia)
+        if estado:
+            cond.append("m.estado = %s"); params.append(estado)
+        filas = await self.db.consultar(
+            f"SELECT {', '.join('m.' + c for c in self.COLUMNAS)}, "
+            "(SELECT COUNT(*) FROM dbo.Variables_maquina v WHERE v.codigo_maquina = m.codigo) AS variables, "
+            "(SELECT COUNT(*) FROM dbo.Plc_VR p WHERE p.maquina = m.codigo) AS lecturas "
+            f"FROM dbo.Maquinas m WHERE {' AND '.join(cond)} ORDER BY m.linea, m.orden, m.codigo", params)
+        return [_limpiar(f) for f in filas]
+
+    async def obtener(self, codigo: str) -> Optional[dict]:
+        f = await self.db.consultar_uno(
+            f"SELECT {', '.join(self.COLUMNAS)} FROM dbo.Maquinas WHERE codigo = %s", [codigo])
+        if not f:
+            return None
+        salida = _limpiar(f)
+        salida["variables"] = await self.variables(codigo)
+        return salida
+
+    async def crear(self, **campos) -> dict:
+        datos = {k: campos.get(k) for k in self.EDITABLES}
+        if not datos.get("codigo"):
+            raise ValueError("Falta el código de la máquina.")
+        cols = [k for k, v in datos.items() if v is not None]
+        await self.db.ejecutar(
+            f"INSERT INTO dbo.Maquinas ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))})",
+            [datos[k] for k in cols])
+        return await self.obtener(datos["codigo"])
+
+    async def actualizar(self, codigo: str, cambios: Dict[str, Any]) -> Optional[dict]:
+        sets, params = [], []
+        for k, v in cambios.items():
+            if k in self.EDITABLES and k != "codigo" and v is not None:
+                sets.append(f"{k} = %s"); params.append(v)
+        if sets:
+            sets.append("actualizado = SYSDATETIME()")
+            params.append(codigo)
+            await self.db.ejecutar(f"UPDATE dbo.Maquinas SET {', '.join(sets)} WHERE codigo = %s", params)
+        return await self.obtener(codigo)
+
+    async def eliminar(self, codigo: str) -> int:
+        await self.db.ejecutar("DELETE FROM dbo.Variables_maquina WHERE codigo_maquina = %s", [codigo])
+        return await self.db.ejecutar("DELETE FROM dbo.Maquinas WHERE codigo = %s", [codigo])
+
+    # ---- variables ----------------------------------------------------- #
+    async def variables(self, codigo: str = "") -> List[dict]:
+        cond, params = ("WHERE codigo_maquina = %s", [codigo]) if codigo else ("", [])
+        filas = await self.db.consultar(
+            f"SELECT {', '.join(self.VAR_COLUMNAS)} FROM dbo.Variables_maquina {cond} "
+            "ORDER BY codigo_maquina, orden, variable", params)
+        return [_limpiar(f) for f in filas]
+
+    async def variable_crear(self, codigo_maquina: str, **campos) -> dict:
+        datos = {k: campos.get(k) for k in self.VAR_EDITABLES}
+        if not datos.get("variable"):
+            raise ValueError("Falta el nombre de la variable.")
+        cols = ["codigo_maquina"] + [k for k, v in datos.items() if v is not None]
+        vals = [codigo_maquina] + [datos[k] for k in cols[1:]]
+        nuevo = await self.db.insertar(
+            f"INSERT INTO dbo.Variables_maquina ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))})", vals)
+        return await self.variable_obtener(nuevo)
+
+    async def variable_obtener(self, id_: int) -> Optional[dict]:
+        f = await self.db.consultar_uno(
+            f"SELECT {', '.join(self.VAR_COLUMNAS)} FROM dbo.Variables_maquina WHERE id = %s", [id_])
+        return _limpiar(f) if f else None
+
+    async def variable_actualizar(self, id_: int, cambios: Dict[str, Any]) -> Optional[dict]:
+        sets, params = [], []
+        for k, v in cambios.items():
+            if k in self.VAR_EDITABLES and v is not None:
+                sets.append(f"{k} = %s"); params.append(v)
+        if sets:
+            params.append(id_)
+            await self.db.ejecutar(f"UPDATE dbo.Variables_maquina SET {', '.join(sets)} WHERE id = %s", params)
+        return await self.variable_obtener(id_)
+
+    async def variable_eliminar(self, id_: int) -> int:
+        return await self.db.ejecutar("DELETE FROM dbo.Variables_maquina WHERE id = %s", [id_])
+
+    # ---- sincronización desde el modelo de planta ---------------------- #
+    async def sincronizar(self, maquinas: Sequence[dict], variables: Sequence[dict]) -> dict:
+        """
+        Upsert por `codigo` (máquinas) y por (`codigo_maquina`, `variable`)
+        (variables), en UNA transacción. No borra máquinas que ya no estén en
+        el modelo (podrían tener histórico): las marca `estado = 'retirada'`.
+        Las variables que desaparezcan del modelo se desactivan (`activo = 0`).
+        """
+        def _lote(cur):
+            n_m = n_v = 0
+            codigos = [m["codigo"] for m in maquinas]
+            for m in maquinas:
+                cur.execute(
+                    "UPDATE dbo.Maquinas SET nombre=%s, familia=%s, linea=%s, orden=%s, plc_origen=%s, plc_host=%s, "
+                    "maquina_fuente=%s, estado=%s, observacion=%s, actualizado=SYSDATETIME() WHERE codigo=%s; "
+                    "IF @@ROWCOUNT = 0 INSERT INTO dbo.Maquinas (codigo, nombre, familia, linea, orden, plc_origen, plc_host, "
+                    "maquina_fuente, estado, observacion) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (m["nombre"], m["familia"], m["linea"], m["orden"], m["plc_origen"], m["plc_host"],
+                     m["maquina_fuente"], m["estado"], m["observacion"], m["codigo"],
+                     m["codigo"], m["nombre"], m["familia"], m["linea"], m["orden"], m["plc_origen"], m["plc_host"],
+                     m["maquina_fuente"], m["estado"], m["observacion"]))
+                n_m += 1
+            if codigos:
+                marcas = ", ".join(["%s"] * len(codigos))
+                cur.execute(f"UPDATE dbo.Maquinas SET estado = N'retirada' WHERE codigo NOT IN ({marcas}) "
+                            "AND estado <> N'retirada'", tuple(codigos))
+            vistas = set()
+            for v in variables:
+                vistas.add((v["codigo_maquina"], v["variable"]))
+                cur.execute(
+                    "UPDATE dbo.Variables_maquina SET nombre=%s, grupo=%s, orden=%s, unidad=%s, tag_plc=%s, plc=%s, "
+                    "tipo=%s, factor=%s, activo=1 WHERE codigo_maquina=%s AND variable=%s; "
+                    "IF @@ROWCOUNT = 0 INSERT INTO dbo.Variables_maquina (codigo_maquina, variable, nombre, grupo, orden, "
+                    "unidad, tag_plc, plc, tipo, factor, activo) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1)",
+                    (v["nombre"], v["grupo"], v["orden"], v["unidad"], v["tag_plc"], v["plc"], v["tipo"], v["factor"],
+                     v["codigo_maquina"], v["variable"],
+                     v["codigo_maquina"], v["variable"], v["nombre"], v["grupo"], v["orden"], v["unidad"], v["tag_plc"],
+                     v["plc"], v["tipo"], v["factor"]))
+                n_v += 1
+            # Desactivar las que ya no están en el modelo (por máquina presente en el modelo)
+            for codigo in codigos:
+                nombres = [var for (cm, var) in vistas if cm == codigo]
+                if nombres:
+                    marcas = ", ".join(["%s"] * len(nombres))
+                    cur.execute(f"UPDATE dbo.Variables_maquina SET activo = 0 WHERE codigo_maquina = %s "
+                                f"AND variable NOT IN ({marcas}) AND activo = 1", (codigo, *nombres))
+                else:
+                    cur.execute("UPDATE dbo.Variables_maquina SET activo = 0 WHERE codigo_maquina = %s AND activo = 1",
+                                (codigo,))
+            return {"maquinas": n_m, "variables": n_v}
+        return await self.db.transaccion(_lote)

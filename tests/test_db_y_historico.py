@@ -23,6 +23,7 @@ from openpyxl import load_workbook
 from app.core.historizador import Historizador
 from app.db.conexion import ErrorBd
 from app.db.repositorios import (
+    MaquinasRepo,
     PlcVrRepo,
     TurnosRepo,
     UsuariosRepo,
@@ -95,6 +96,8 @@ def _parsea_tsql(sql: str) -> None:
     sqlglot = pytest.importorskip("sqlglot")
     sql = re.sub(r"%\(\w+\)s|%s", "0", sql)
     for lote in [s for s in sql.split(";") if s.strip()]:
+        # "IF @@ROWCOUNT = 0 INSERT …" es T-SQL válido pero sqlglot no modela el IF: se valida el INSERT.
+        lote = re.sub(r"^\s*IF\s+@@ROWCOUNT\s*=\s*0\s+", "", lote)
         sqlglot.parse_one(lote, read="tsql")   # lanza si no entiende
 
 
@@ -120,7 +123,20 @@ async def test_sql_de_los_repositorios_es_tsql_valido():
     await p.insertar_lote([{"id_usuario": 1, "id_turnos": 1, "maquina": "m", "variable": "v", "valor": 1.0,
                             "unidad": "u", "fecha_hora": "2026-01-01 00:00:00.000", "estado": "ok",
                             "tag_plc": "t", "tipo": "REAL", "registro": "r"}])
-    assert len(db.sql) > 40
+    # Catálogo de planta
+    mq = MaquinasRepo(db)
+    await mq.listar("1", "Rompedoras", "activa"); await mq.obtener("R1A")
+    await mq.crear(codigo="R1A", nombre="Rompedora 1A", familia="Rompedoras", linea="1", orden=1)
+    await mq.actualizar("R1A", {"nombre": "R1A bis", "orden": 2}); await mq.variables("R1A"); await mq.variables()
+    await mq.variable_crear("R1A", variable="vel_maquina", nombre="Vel. máquina", unidad="m/min", tag_plc="DB100.STATIC_17")
+    await mq.variable_obtener(1); await mq.variable_actualizar(1, {"unidad": "m/min", "activo": True})
+    await mq.variable_eliminar(1); await mq.eliminar("R1A")
+    await mq.sincronizar(
+        [{"codigo": "R1A", "nombre": "Rompedora 1A", "familia": "Rompedoras", "linea": "1", "orden": 1,
+          "plc_origen": "R1A-PLC", "plc_host": "172.16.50.10", "maquina_fuente": "", "estado": "activa", "observacion": ""}],
+        [{"codigo_maquina": "R1A", "variable": "vel_maquina", "nombre": "Vel.", "grupo": "D07", "orden": 1,
+          "unidad": "m/min", "tag_plc": "x", "plc": "R1A-PLC", "tipo": "REAL", "factor": 1.0, "activo": 1}])
+    assert len(db.sql) > 50
     for sql, _ in db.sql:
         _parsea_tsql(sql)
 

@@ -78,6 +78,7 @@ class SubscriptionHandler:
         self._ultima_vuelta: float = 0.0
         # Contadores para /health.
         self.mensajes_emitidos: int = 0
+        self._ultima_actividad: float = 0.0
         self.reconexiones: int = 0
 
     def _log(self, nivel: int, msg: str, *args) -> None:
@@ -111,7 +112,20 @@ class SubscriptionHandler:
     # ------------------------------------------------------------------ #
     async def on_data_change(self, tag_value: TagValue) -> None:
         self._ultimo_dato_sub = time.monotonic()
+        self._ultima_actividad = time.monotonic()
         await self._difundir_valor(tag_value)
+
+    def segundos_sin_actividad(self) -> Optional[float]:
+        """
+        Segundos desde la última señal de vida del PLC: último dato recibido,
+        último ciclo de lectura correcto (S7comm, aunque nada cambie) o último
+        check_alive bueno. None si aún no hubo ninguna. Es lo que usa el
+        modelo de planta para declarar SIN COMUNICACIÓN por antigüedad.
+        """
+        marcas = [getattr(self, "_ultima_actividad", 0.0) or 0.0,
+                  float(getattr(self._driver, "ultima_lectura_ok", 0.0) or 0.0)]
+        t = max(marcas)
+        return None if not t else round(time.monotonic() - t, 1)
 
     async def _difundir_valor(self, tag_value: TagValue) -> None:
         self._snapshot[tag_value.tag] = tag_value
@@ -195,6 +209,7 @@ class SubscriptionHandler:
             "ultimo_error": self.ultimo_error,
             "reconexiones": self.reconexiones,
             "mensajes_emitidos": self.mensajes_emitidos,
+            "sin_actividad_s": self.segundos_sin_actividad(),
             "sampling_interval_ms": int(self._intervalos.get("*") or (
                 self._settings.s7_poll_interval_ms if self.transporte == "s7comm"
                 else self._settings.sampling_interval_ms)),
@@ -391,6 +406,8 @@ class SubscriptionHandler:
                 alive = await self._driver.check_alive()
             except Exception:  # noqa: BLE001
                 alive = False
+            if alive:
+                self._ultima_actividad = time.monotonic()
             if not alive:
                 self.estado_conexion = "reconectando"
                 self.ultimo_error = "Watchdog: el PLC dejó de responder."

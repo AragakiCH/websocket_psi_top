@@ -85,3 +85,73 @@ def test_codificar_decodificar_roundtrip():
     assert u.get_real(buf, 0) == 12.5 and u.get_string(buf, 10) == "hola" and u.get_dint(buf, 6) == -77
     # El BOOL respeta los bits vecinos: bit 1 puesto, bit 0 intacto.
     assert buf[4] == 0b00000010
+
+
+def test_parsear_tags_areas_y_tipos_nuevos():
+    from app.drivers.s7comm_driver import ALIAS_TIPO  # noqa: F401
+    lista = parsear_tags(
+        "vel_alim;%MD202;REAL\n"
+        "marcha_m;M10.1;BOOL\n"
+        "contador_m;M;20;DINT\n"
+        "entrada;IW64;INT\n"
+        "entrada_de;E0.0;BOOL\n"
+        "salida;Q0.0;BOOL\n"
+        "salida_a;%AW80;WORD\n"
+        "estado;%DB6.DBW10;INT\n"
+        "turno1_ini;DB5;8;TIME_OF_DAY\n"
+        "turno1_fin;DB5;12;TOD\n"
+        "fecha;DB5;16;DATE\n")
+    por_nombre = {t.nombre: t for t in lista}
+    assert (por_nombre["vel_alim"].area, por_nombre["vel_alim"].offset, por_nombre["vel_alim"].tipo) == ("M", 202, "REAL")
+    assert por_nombre["vel_alim"].direccion == "MD202" and por_nombre["vel_alim"].bloque == "M"
+    assert (por_nombre["marcha_m"].area, por_nombre["marcha_m"].offset, por_nombre["marcha_m"].bit) == ("M", 10, 1)
+    assert por_nombre["marcha_m"].direccion == "M10.1"
+    assert por_nombre["contador_m"].direccion == "MD20"
+    assert por_nombre["entrada"].area == "I" and por_nombre["entrada"].direccion == "IW64"
+    assert por_nombre["entrada_de"].area == "I" and por_nombre["entrada_de"].direccion == "I0.0"
+    assert por_nombre["salida"].area == "Q" and por_nombre["salida_a"].area == "Q"
+    assert por_nombre["salida_a"].direccion == "QW80"
+    assert por_nombre["estado"].area == "DB" and por_nombre["estado"].db == 6 and por_nombre["estado"].offset == 10
+    assert por_nombre["estado"].direccion == "DB6.DBW10"
+    assert por_nombre["turno1_ini"].tipo == "TIME_OF_DAY" and por_nombre["turno1_ini"].tamano == 4
+    assert por_nombre["turno1_fin"].tipo == "TIME_OF_DAY"            # alias TOD
+    assert por_nombre["fecha"].tipo == "DATE" and por_nombre["fecha"].tamano == 2
+    assert TIPO_IEC["TIME_OF_DAY"] == "TIME_OF_DAY"
+    with pytest.raises(ValueError):
+        parsear_tags("x;Z10;INT")          # área desconocida
+
+
+def test_codec_time_of_day_y_date():
+    from app.drivers.escritura import convertir, es_escribible
+    from app.drivers.s7comm_driver import fecha_s7_a_texto, tod_a_texto
+    lista = parsear_tags("ini;DB5;0;TIME_OF_DAY\nfecha;DB5;4;DATE")
+    tod, fecha = lista
+    buf = bytearray(8)
+    buf[0:4] = codificar(tod, convertir("06:30", "TIME_OF_DAY"), bytearray())
+    buf[4:6] = codificar(fecha, convertir("2026-11-20", "DATE"), bytearray())
+    assert decodificar(buf, 0, tod) == "06:30:00"
+    assert decodificar(buf, 0, fecha) == "2026-11-20"
+    assert tod_a_texto(14 * 3600 * 1000 + 1500) == "14:00:01.500"
+    assert fecha_s7_a_texto(0) == "1990-01-01"
+    assert convertir("TOD#23:59:59.999", "TOD") == 86_399_999
+    assert convertir(3_600_000, "TIME_OF_DAY") == 3_600_000
+    assert es_escribible("TIME_OF_DAY") and es_escribible("DATE")
+    with pytest.raises(ValueError):
+        convertir("25:00", "TIME_OF_DAY")
+    with pytest.raises(ValueError):
+        convertir("1989-12-31", "DATE")
+
+
+def test_endpoint_s7_con_puerto_y_tsap():
+    from app.drivers.s7comm_driver import parsear_tsap, puerto_endpoint_s7
+    assert endpoint_s7("10.0.0.5", 0, 2) == "s7://10.0.0.5:102/0/2"
+    assert endpoint_s7("10.0.0.5", 0, 2, 1102) == "s7://10.0.0.5:1102/0/2"
+    assert parsear_endpoint_s7("s7://10.0.0.5:1102/0/2") == ("10.0.0.5", 0, 2)
+    assert puerto_endpoint_s7("s7://10.0.0.5:1102/0/2") == 1102
+    assert puerto_endpoint_s7("s7://10.0.0.5/0/2") == 102 and puerto_endpoint_s7("10.0.0.5") == 102
+    assert parsear_tsap("") == 0 and parsear_tsap(None) == 0
+    assert parsear_tsap("0302") == 0x0302 and parsear_tsap("0x0100") == 0x0100 and parsear_tsap("03.02") == 0x0302
+    assert parsear_tsap(0x0201) == 0x0201
+    for malo in ("xyz", "12345", "-1"):
+        with pytest.raises(ValueError):
+            parsear_tsap(malo)

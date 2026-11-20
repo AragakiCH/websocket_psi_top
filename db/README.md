@@ -33,9 +33,14 @@ Usuarios (id PK)
 | `Turnos` | id, id_usuario, turno, inicio, fin, estado | `estado` ∈ abierto / cerrado / anulado; `fin ≥ inicio`. |
 | `Plc_VR` | id, id_usuario, id_turnos, maquina, variable, valor, unidad, fecha_hora, estado | Lecturas de PLC. `id` es BIGINT (crece con cada lectura). Índice por (maquina, variable, fecha_hora). |
 | `VR_maquina` | id, id_plc_VR, tag_plc, tipo, registro | Tag/registro de máquina asociado a una lectura. Se borra en cascada con su `Plc_VR`. |
+| `Maquinas` | id, codigo (único), nombre, familia, linea, orden, plc_origen, plc_host, maquina_fuente, estado, observacion, actualizado | **Catálogo de planta**: el orden de las máquinas en la vista, su línea, familia y PLC de origen. Lo llena el backend desde el modelo de planta (`POST /planta/sincronizar-bd`). Sin FK desde `Plc_VR` (se enlaza por `codigo` = `Plc_VR.maquina`). |
+| `Variables_maquina` | id, codigo_maquina, variable, nombre, grupo, orden, unidad, tag_plc, plc, tipo, factor, activo | Variables de cada máquina (`vel_salida`, `produccion_t1`…) con su tag del PLC, widgets donde se usan y factor de conversión. `Plc_VR.variable` = `variable`. |
 
 Se respetan los nombres del diagrama; las claves compuestas del dibujo se
-tradujeron a `id` IDENTITY + claves foráneas, como se acordó.
+tradujeron a `id` IDENTITY + claves foráneas, como se acordó. `Maquinas` y
+`Variables_maquina` se añadieron después para dar **orden** (línea, posición,
+familia) a las consultas sin tocar `Plc_VR`; el script las crea si no existen,
+igual que el resto (basta volver a arrancar `psi_top_db_init`).
 
 **Todas las columnas salvo los `id` admiten NULL.** Una fila se guarda
 aunque falte un dato: por ejemplo, lecturas de PLC sin `id_usuario` ni

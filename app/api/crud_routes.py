@@ -409,3 +409,147 @@ async def vrm_borrar(request: Request, id_: int, usuario: str = Depends(exigir_a
         raise HTTPException(404, f"No existe la entrada VR_maquina {id_}.")
     auditar(request, "vr_maquina.baja", usuario, str(id_))
     return {"ok": True}
+
+
+# ====================================================================== #
+# Catálogo de planta: Maquinas y Variables_maquina
+# ====================================================================== #
+T_MAQ = ["Maquinas (catálogo de planta)"]
+
+
+class MaquinaNueva(BaseModel):
+    codigo: str = Field(..., min_length=1, max_length=20, examples=["R1A"])
+    nombre: Optional[str] = Field(default=None, max_length=100)
+    familia: Optional[str] = Field(default=None, max_length=30, description="Rompedoras | Integrados")
+    linea: Optional[str] = Field(default=None, max_length=10)
+    orden: Optional[int] = None
+    plc_origen: Optional[str] = Field(default=None, max_length=50)
+    plc_host: Optional[str] = Field(default=None, max_length=50)
+    maquina_fuente: Optional[str] = Field(default=None, max_length=20)
+    estado: Optional[str] = Field(default="activa", max_length=20, description="activa | sin_origen | retirada")
+    observacion: Optional[str] = Field(default=None, max_length=500)
+
+
+class MaquinaCambio(BaseModel):
+    nombre: Optional[str] = None
+    familia: Optional[str] = None
+    linea: Optional[str] = None
+    orden: Optional[int] = None
+    plc_origen: Optional[str] = None
+    plc_host: Optional[str] = None
+    maquina_fuente: Optional[str] = None
+    estado: Optional[str] = None
+    observacion: Optional[str] = None
+
+
+class VariableMaquinaNueva(BaseModel):
+    variable: str = Field(..., min_length=1, max_length=100, examples=["vel_salida"])
+    nombre: Optional[str] = Field(default=None, max_length=150)
+    grupo: Optional[str] = Field(default=None, max_length=100)
+    orden: Optional[int] = None
+    unidad: Optional[str] = Field(default=None, max_length=20)
+    tag_plc: Optional[str] = Field(default=None, max_length=200)
+    plc: Optional[str] = Field(default=None, max_length=50)
+    tipo: Optional[str] = Field(default=None, max_length=30)
+    factor: Optional[float] = None
+    activo: Optional[bool] = True
+
+
+class VariableMaquinaCambio(BaseModel):
+    variable: Optional[str] = None
+    nombre: Optional[str] = None
+    grupo: Optional[str] = None
+    orden: Optional[int] = None
+    unidad: Optional[str] = None
+    tag_plc: Optional[str] = None
+    plc: Optional[str] = None
+    tipo: Optional[str] = None
+    factor: Optional[float] = None
+    activo: Optional[bool] = None
+
+
+@router.get("/maquinas", tags=T_MAQ, summary="Listar máquinas del catálogo (orden de planta)")
+@con_bd
+async def maquinas_listar(request: Request, linea: str = "", familia: str = "", estado: str = ""):
+    return {"items": await repos_de(request).maquinas.listar(linea, familia, estado)}
+
+
+@router.get("/maquinas/variables", tags=T_MAQ, summary="Todas las variables del catálogo")
+@con_bd
+async def maquinas_variables_todas(request: Request):
+    return {"items": await repos_de(request).maquinas.variables()}
+
+
+@router.get("/maquinas/{codigo}", tags=T_MAQ, summary="Ver una máquina con sus variables")
+@con_bd
+async def maquinas_ver(request: Request, codigo: str):
+    return _404(await repos_de(request).maquinas.obtener(codigo), "la máquina", codigo)
+
+
+@router.post("/maquinas", tags=T_MAQ, summary="Crear máquina", status_code=201)
+@con_bd
+async def maquinas_crear(request: Request, cuerpo: MaquinaNueva, usuario: str = Depends(exigir_api_key)):
+    try:
+        nueva = await repos_de(request).maquinas.crear(**cuerpo.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    auditar(request, "maquina.alta", usuario, cuerpo.codigo)
+    return nueva
+
+
+@router.put("/maquinas/{codigo}", tags=T_MAQ, summary="Modificar máquina")
+@con_bd
+async def maquinas_cambiar(request: Request, codigo: str, cuerpo: MaquinaCambio, usuario: str = Depends(exigir_api_key)):
+    repo = repos_de(request).maquinas
+    _404(await repo.obtener(codigo), "la máquina", codigo)
+    cambios = cuerpo.model_dump(exclude_none=True)
+    auditar(request, "maquina.cambio", usuario, codigo, {"campos": sorted(cambios)})
+    return await repo.actualizar(codigo, cambios)
+
+
+@router.delete("/maquinas/{codigo}", tags=T_MAQ, summary="Eliminar máquina (y sus variables del catálogo)")
+@con_bd
+async def maquinas_eliminar(request: Request, codigo: str, usuario: str = Depends(exigir_api_key)):
+    n = await repos_de(request).maquinas.eliminar(codigo)
+    if not n:
+        raise HTTPException(404, f"No existe la máquina {codigo}.")
+    auditar(request, "maquina.baja", usuario, codigo)
+    return {"ok": True}
+
+
+@router.get("/maquinas/{codigo}/variables", tags=T_MAQ, summary="Variables de una máquina")
+@con_bd
+async def maquinas_variables(request: Request, codigo: str):
+    return {"items": await repos_de(request).maquinas.variables(codigo)}
+
+
+@router.post("/maquinas/{codigo}/variables", tags=T_MAQ, summary="Añadir variable a una máquina", status_code=201)
+@con_bd
+async def maquinas_variable_crear(request: Request, codigo: str, cuerpo: VariableMaquinaNueva,
+                                  usuario: str = Depends(exigir_api_key)):
+    try:
+        nueva = await repos_de(request).maquinas.variable_crear(codigo, **cuerpo.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    auditar(request, "maquina.variable.alta", usuario, f"{codigo}/{cuerpo.variable}")
+    return nueva
+
+
+@router.put("/maquinas/variables/{id_}", tags=T_MAQ, summary="Modificar una variable del catálogo")
+@con_bd
+async def maquinas_variable_cambiar(request: Request, id_: int, cuerpo: VariableMaquinaCambio,
+                                    usuario: str = Depends(exigir_api_key)):
+    repo = repos_de(request).maquinas
+    _404(await repo.variable_obtener(id_), "la variable", id_)
+    cambios = cuerpo.model_dump(exclude_none=True)
+    auditar(request, "maquina.variable.cambio", usuario, str(id_), {"campos": sorted(cambios)})
+    return await repo.variable_actualizar(id_, cambios)
+
+
+@router.delete("/maquinas/variables/{id_}", tags=T_MAQ, summary="Eliminar una variable del catálogo")
+@con_bd
+async def maquinas_variable_eliminar(request: Request, id_: int, usuario: str = Depends(exigir_api_key)):
+    if not await repos_de(request).maquinas.variable_eliminar(id_):
+        raise HTTPException(404, f"No existe la variable {id_}.")
+    auditar(request, "maquina.variable.baja", usuario, str(id_))
+    return {"ok": True}

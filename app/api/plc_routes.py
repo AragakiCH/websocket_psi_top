@@ -44,7 +44,8 @@ class NuevoPlc(BaseModel):
     host: str = Field(..., description="IP, hostname, `opc.tcp://host:4840` o `s7://host:102/rack/slot`.",
                       examples=["192.168.0.10"])
     puerto: int = Field(default=4840, ge=1, le=65535,
-                        description="Puerto OPC UA. Se ignora en S7comm (siempre 102).")
+                        description="Puerto OPC UA (4840). En S7comm se usa el 102 salvo que indiques "
+                                    "otro (pasarela PROFIBUS/MPI→Ethernet con puerto propio).")
     transporte: str = Field(default="", description="`opcua` (defecto) o `s7comm`.",
                             examples=["opcua", "s7comm"])
     nombre: str = Field(default="", description="Nombre informativo (opcional). NO es el id.")
@@ -56,7 +57,14 @@ class NuevoPlc(BaseModel):
     s7_tags: str = Field(default="",
                          description="Solo S7comm: lista de tags, una por línea: "
                                      "`nombre;DB1;offset;TIPO` (p. ej. `temperatura;DB1;0;REAL`, "
-                                     "`marcha;DB1;4.0;BOOL`, `texto;DB1;6;STRING[20]`).")
+                                     "`marcha;DB1;4.0;BOOL`, `texto;DB1;6;STRING[20]`, "
+                                     "`estado;%DB6.DBW10;INT`, `vel;%MD202;REAL`, `inicio;DB5;8;TIME_OF_DAY`).")
+    tsap_local: str = Field(default="", max_length=6,
+                            description="Solo S7comm con pasarela PROFIBUS/MPI→Ethernet o tipo de conexión "
+                                        "propio: TSAP local en hex (p. ej. `0100`). Vacío = automático.")
+    tsap_remoto: str = Field(default="", max_length=6,
+                             description="Solo S7comm: TSAP remoto en hex (p. ej. `0302` = OP, rack 0, "
+                                         "slot 2). Vacío = se calcula de rack/slot.")
     usuario: str = Field(default="", description="Solo OPC UA con autenticación (opcional).")
     password: str = Field(default="", description="Solo OPC UA con autenticación (opcional).")
 
@@ -71,6 +79,8 @@ class CambioPlc(BaseModel):
     rack: Optional[int] = Field(default=None, ge=0, le=7)
     slot: Optional[int] = Field(default=None, ge=0, le=31)
     s7_tags: Optional[str] = None
+    tsap_local: Optional[str] = Field(default=None, max_length=6)
+    tsap_remoto: Optional[str] = Field(default=None, max_length=6)
     usuario: Optional[str] = None
     password: Optional[str] = None
 

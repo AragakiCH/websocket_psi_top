@@ -157,12 +157,49 @@ Columnas: `id, id_plc_VR, tag_plc, tipo, registro`.
 
 ---
 
+## Maquinas y Variables_maquina — catálogo de planta (`/maquinas`)
+
+Son las tablas que dan **orden** a la base: línea, familia, posición en la
+vista de planta, PLC de origen y, por máquina, sus variables con unidad, tag
+del PLC y factor. Las llena el modelo de planta (`POST /planta/sincronizar-bd`,
+ver `docs/HISTORICO.md` y `docs/PLANTA.md`) y se consultan para rotular y
+ordenar `Plc_VR` (que guarda `maquina` = código y `variable` = nombre
+canónico). No hay FK desde `Plc_VR`: el histórico se guarda aunque el
+catálogo cambie.
+
+`Maquinas`: `id, codigo (único si se indica), nombre, familia, linea, orden, plc_origen, plc_host,
+maquina_fuente, estado (activa | sin_origen | retirada), observacion, actualizado`.
+`Variables_maquina`: `id, codigo_maquina, variable, nombre, grupo, orden, unidad, tag_plc, plc, tipo, factor, activo`.
+
+| Método | Ruta | Notas |
+|---|---|---|
+| GET | `/maquinas?linea=&familia=&estado=` | orden `linea, orden`; añade `variables` y `lecturas` (filas de Plc_VR) |
+| GET | `/maquinas/{codigo}` | con su lista `variables` |
+| POST | `/maquinas` | `{"codigo","nombre"?,"familia"?,"linea"?,"orden"?,"plc_origen"?,"plc_host"?,"maquina_fuente"?,"estado"?,"observacion"?}` |
+| PUT | `/maquinas/{codigo}` | cualquiera de las columnas (menos `codigo`) |
+| DELETE | `/maquinas/{codigo}` | borra también sus variables del catálogo (no el histórico) |
+| GET | `/maquinas/variables` · `/maquinas/{codigo}/variables` | todas / de una máquina |
+| POST | `/maquinas/{codigo}/variables` | `{"variable","nombre"?,"grupo"?,"orden"?,"unidad"?,"tag_plc"?,"plc"?,"tipo"?,"factor"?,"activo"?}` |
+| PUT · DELETE | `/maquinas/variables/{id}` | |
+| POST | `/planta/sincronizar-bd` | upsert desde el modelo de planta; las máquinas que ya no estén pasan a `retirada`, las variables a `activo = 0` |
+
+Consulta típica (histórico en el orden de planta):
+```sql
+SELECT m.linea, m.orden, m.codigo, v.variable, v.nombre, v.unidad, p.valor, p.fecha_hora
+FROM dbo.Plc_VR p
+JOIN dbo.Maquinas m ON m.codigo = p.maquina
+LEFT JOIN dbo.Variables_maquina v ON v.codigo_maquina = p.maquina AND v.variable = p.variable
+WHERE p.fecha_hora >= '2026-11-20' ORDER BY m.linea, m.orden, v.orden, p.fecha_hora;
+```
+
+---
+
 ## Cómo se guardan los datos del PLC (convención)
 
 | Columna | Origen |
 |---|---|
-| `Plc_VR.maquina` | lo que configures en `/historico/tags` (por defecto el `plc_id`, es decir la IP) |
-| `Plc_VR.variable` | ídem (por defecto el último tramo del tag: `DB_Datos.temperatura` → `temperatura`) |
+| `Plc_VR.maquina` | lo que configures en `/historico/tags`; con `POST /planta/historizar`, el **código de máquina** del modelo (`I1A`); por defecto el `plc_id` (la IP) |
+| `Plc_VR.variable` | ídem; con el modelo de planta, el nombre canónico (`vel_salida`, `produccion_t2`, `horas_marcha_t1`…); por defecto el último tramo del tag |
 | `Plc_VR.valor` | el valor numérico (BOOL → 1/0). Los textos no se guardan (contador `no_numericas`) |
 | `Plc_VR.unidad` | la configurada (`°C`, `bar`…) |
 | `Plc_VR.fecha_hora` | `source_ts` del PLC si lo hay (OPC UA), si no la hora de recepción; en hora local |

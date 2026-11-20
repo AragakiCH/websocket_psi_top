@@ -73,6 +73,13 @@ def grabador_de(request: Request):
     return g
 
 
+def planta_de(request: Request):
+    p = getattr(request.app.state, "planta", None)
+    if p is None:
+        raise HTTPException(503, "El modelo de planta no está disponible.")
+    return p
+
+
 def con_bd(fn):
     """
     Decorador para endpoints que usan la BD: traduce `ErrorBd` a 503 (la base

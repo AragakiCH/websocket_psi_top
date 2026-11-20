@@ -112,7 +112,8 @@ class PlcManager:
         plc_id = plc_id_desde(ep, self._ids_usados)
         settings_plc = self._settings.para_plc(
             endpoint=ep.endpoint, transporte=ep.transporte, rack=ep.rack, slot=ep.slot,
-            s7_tags=ep.s7_tags, usuario=ep.usuario, password=ep.password)
+            s7_tags=ep.s7_tags, usuario=ep.usuario, password=ep.password,
+            tsap_local=ep.tsap_local, tsap_remoto=ep.tsap_remoto)
         driver = crear_driver(ep.transporte, settings_plc)
         handler = SubscriptionHandler(
             driver=driver, manager=self._manager, settings=settings_plc, plc_id=plc_id,
@@ -132,12 +133,19 @@ class PlcManager:
     def construir_endpoint(host: str, puerto: int = PUERTO_OPCUA, transporte: str = "",
                            rack: int = 0, slot: int = 0, s7_tags: str = "",
                            usuario: str = "", password: str = "", nombre: str = "",
-                           plc_id: str = "", settings: Optional[Settings] = None) -> EndpointPlc:
+                           plc_id: str = "", tsap_local: str = "", tsap_remoto: str = "",
+                           settings: Optional[Settings] = None) -> EndpointPlc:
         """
         Normaliza lo que manda el cliente (IP pelada, `opc.tcp://`, `s7://`)
         a un EndpointPlc. Lanza ValueError con un mensaje accionable.
         """
-        from app.drivers.s7comm_driver import PUERTO_S7, parsear_endpoint_s7, parsear_tags
+        from app.drivers.s7comm_driver import (
+            PUERTO_S7,
+            parsear_endpoint_s7,
+            parsear_tags,
+            parsear_tsap,
+            puerto_endpoint_s7,
+        )
 
         host = (host or "").strip()
         if not host:
@@ -156,19 +164,30 @@ class PlcManager:
             if host.startswith("s7://"):
                 host_solo, r, s = parsear_endpoint_s7(host)
                 rack, slot = (rack or r), (slot or s)
+                puerto_s7 = puerto_endpoint_s7(host)
             else:
                 host_solo = host_de(host)
+                # `puerto` llega con el defecto OPC UA (4840) cuando el cliente no
+                # dice nada: en S7comm eso significa "el 102". Otro valor es una
+                # pasarela con puerto propio.
+                puerto_s7 = int(puerto) if puerto and int(puerto) != PUERTO_OPCUA else PUERTO_S7
             rack = int(rack or 0)
             slot = int(slot) if slot else int(settings.s7_slot if settings else 1)
+            # TSAP: se validan aquí para que el error salga en el alta, no al conectar.
+            tsap_l, tsap_r = parsear_tsap(tsap_local), parsear_tsap(tsap_remoto)
+            if tsap_l and not tsap_r:
+                raise ValueError("Si indicas tsap_local también hace falta tsap_remoto.")
             lista = parsear_tags(s7_tags)   # ValueError con número de línea
             if not lista:
                 raise ValueError(
                     "S7comm necesita la lista de tags (nombre;DB1;offset;TIPO, una por "
                     "línea): no puede descubrirlos solo como el OPC UA. Calcúlala con "
                     "POST /siemens/importar a partir de las fuentes de TIA.")
-            return EndpointPlc(endpoint=f"s7://{host_solo}:{PUERTO_S7}/{rack}/{slot}",
-                               host=host_solo, port=PUERTO_S7, nombre=nombre, origen="manual",
+            return EndpointPlc(endpoint=f"s7://{host_solo}:{puerto_s7}/{rack}/{slot}",
+                               host=host_solo, port=puerto_s7, nombre=nombre, origen="manual",
                                transporte="s7comm", rack=rack, slot=slot, s7_tags=s7_tags,
+                               tsap_local=f"{tsap_l:04X}" if tsap_l else "",
+                               tsap_remoto=f"{tsap_r:04X}" if tsap_r else "",
                                plc_id=(plc_id or "").strip())
 
         if host.startswith("opc.tcp://"):
@@ -233,7 +252,8 @@ class PlcManager:
         self._ids_usados.add(plc_id)
         settings_plc = self._settings.para_plc(
             endpoint=ep.endpoint, transporte=ep.transporte, rack=ep.rack, slot=ep.slot,
-            s7_tags=ep.s7_tags, usuario=ep.usuario, password=ep.password)
+            s7_tags=ep.s7_tags, usuario=ep.usuario, password=ep.password,
+            tsap_local=ep.tsap_local, tsap_remoto=ep.tsap_remoto)
         ep.plc_id = plc_id
         nuevo = SubscriptionHandler(
             driver=crear_driver(ep.transporte, settings_plc), manager=self._manager,
@@ -350,6 +370,10 @@ class PlcManager:
     def num_plcs(self) -> int:
         return len(self._handlers)
 
+    def hosts(self) -> Dict[str, str]:
+        """plc_id -> host (IP). Lo usa el modelo de planta para casar PLC lógicos por IP."""
+        return {pid: ep.host for pid, ep in self._endpoints.items()}
+
     def build_snapshot_message(self, plc: Optional[str] = None) -> dict:
         tags: Dict[str, dict] = {}
         plcs: Dict[str, dict] = {}
@@ -364,6 +388,7 @@ class PlcManager:
                 "modelo": hl["modelo"], "modo_lectura": hl["modo_lectura"],
                 "sampling_interval_ms": hl["sampling_interval_ms"],
                 "publishing_interval_ms": hl["publishing_interval_ms"],
+                "sin_actividad_s": hl.get("sin_actividad_s"),
             }
         return {"timestamp": _ahora_iso(), "type": "snapshot", "plcs": plcs, "tags": tags}
 

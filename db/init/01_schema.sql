@@ -10,6 +10,9 @@
 --      Turnos     ──< Plc_VR      (en un turno se registran muchas lecturas)
 --      Plc_VR     ──< VR_maquina  (una lectura puede tener varias entradas
 --                                  de tag/registro de máquina)
+--  Catálogo de planta (sin FK desde Plc_VR, se enlaza por código/nombre):
+--      Maquinas            orden de planta, línea, familia, PLC de origen
+--      Variables_maquina   variables de cada máquina y su tag del PLC
 --  Cada tabla tiene `id` IDENTITY como PK; las columnas id_* son FKs.
 --
 --  TODAS las columnas salvo los `id` admiten NULL: una fila puede
@@ -121,6 +124,59 @@ END
 GO
 
 -- ---------------------------------------------------------------------
+--  Maquinas  (catálogo de planta: orden, línea, familia, PLC de origen)
+--  Lo rellena el backend desde el modelo de planta (POST /planta/sincronizar-bd).
+--  `Plc_VR.maquina` guarda el `codigo` (R1A, I1A…) y `Plc_VR.variable` el
+--  nombre canónico de `Variables_maquina.variable` (vel_salida, produccion_t1…).
+--  No se añaden FKs desde Plc_VR: el histórico debe poder guardarse aunque el
+--  catálogo aún no exista o cambie.
+-- ---------------------------------------------------------------------
+IF OBJECT_ID(N'dbo.Maquinas', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Maquinas (
+        id              INT IDENTITY(1,1) NOT NULL,
+        codigo          NVARCHAR(20)      NULL,       -- R1A, I1A… (único si se indica)
+        nombre          NVARCHAR(100)     NULL,       -- Rompedora 1A
+        familia         NVARCHAR(30)      NULL,       -- Rompedoras | Integrados
+        linea           NVARCHAR(10)      NULL,       -- 1..6
+        orden           INT               NULL,       -- posición en la vista de planta
+        plc_origen      NVARCHAR(50)      NULL,       -- I1A-PLC (nombre lógico)
+        plc_host        NVARCHAR(50)      NULL,       -- 172.16.50.12
+        maquina_fuente  NVARCHAR(20)      NULL,       -- I1A si comparte PLC (origen compartido)
+        estado          NVARCHAR(20)      NULL CONSTRAINT DF_Maquinas_estado DEFAULT N'activa',  -- activa | sin_origen | retirada
+        observacion     NVARCHAR(500)     NULL,
+        actualizado     DATETIME2(0)      NULL CONSTRAINT DF_Maquinas_actualizado DEFAULT SYSDATETIME(),
+        CONSTRAINT PK_Maquinas PRIMARY KEY CLUSTERED (id)
+    );
+    PRINT 'Tabla Maquinas creada.';
+END
+GO
+
+-- ---------------------------------------------------------------------
+--  Variables_maquina  (qué variables tiene cada máquina y de qué tag salen)
+-- ---------------------------------------------------------------------
+IF OBJECT_ID(N'dbo.Variables_maquina', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Variables_maquina (
+        id              INT IDENTITY(1,1) NOT NULL,
+        codigo_maquina  NVARCHAR(20)      NULL,       -- Maquinas.codigo
+        variable        NVARCHAR(100)     NULL,       -- vel_salida, produccion_t1, horas_marcha_t2…
+        nombre          NVARCHAR(150)     NULL,       -- Velocidad de salida
+        grupo           NVARCHAR(100)     NULL,       -- widgets donde se usa: D07,D13,D18
+        orden           INT               NULL,
+        unidad          NVARCHAR(20)      NULL,
+        tag_plc         NVARCHAR(200)     NULL,       -- "Bloque de datos_1".PV_VEL_HSC2
+        plc             NVARCHAR(50)      NULL,       -- I1A-PLC
+        tipo            NVARCHAR(30)      NULL,       -- REAL, DINT, TIME_OF_DAY…
+        factor          FLOAT             NULL,       -- 0.016667 = minutos → horas
+        activo          BIT               NULL CONSTRAINT DF_VarMaq_activo DEFAULT 1,
+        CONSTRAINT PK_Variables_maquina PRIMARY KEY CLUSTERED (id)
+    );
+    PRINT 'Tabla Variables_maquina creada.';
+END
+GO
+
+-- ---------------------------------------------------------------------
 --  Migración: bases creadas con la versión anterior (columnas NOT NULL).
 --  Solo actúa si detecta alguna columna obligatoria; deja la base igual
 --  que una recién creada. No borra datos.
@@ -224,6 +280,16 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_VRmaquina_plcvr' AND 
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_VRmaquina_tag' AND object_id = OBJECT_ID(N'dbo.VR_maquina'))
     CREATE INDEX IX_VRmaquina_tag   ON dbo.VR_maquina (tag_plc);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_Maquinas_codigo' AND object_id = OBJECT_ID(N'dbo.Maquinas'))
+    CREATE UNIQUE INDEX UX_Maquinas_codigo ON dbo.Maquinas (codigo) WHERE codigo IS NOT NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Maquinas_orden' AND object_id = OBJECT_ID(N'dbo.Maquinas'))
+    CREATE INDEX IX_Maquinas_orden ON dbo.Maquinas (linea, orden);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_VarMaq_maquina_variable' AND object_id = OBJECT_ID(N'dbo.Variables_maquina'))
+    CREATE UNIQUE INDEX UX_VarMaq_maquina_variable ON dbo.Variables_maquina (codigo_maquina, variable)
+        WHERE codigo_maquina IS NOT NULL AND variable IS NOT NULL;
 GO
 
 PRINT 'Esquema psi_top listo.';
