@@ -8,11 +8,12 @@ persiste en `plcs.json` y lo que recibe el PlcManager para crear el driver.
 Formato del endpoint según transporte:
     opcua   -> opc.tcp://192.168.0.10:4840
     s7comm  -> s7://192.168.0.10:102/<rack>/<slot>   (otro puerto si hay pasarela)
+    ethernetip -> enip://192.168.0.50:44818
 """
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 PUERTO_OPCUA = 4840
 PUERTO_S7 = 102
@@ -25,7 +26,7 @@ class EndpointPlc:
     port: int
     nombre: str = ""           # ApplicationName del servidor OPC UA (si se leyó)
     origen: str = "manual"     # 'manual' | 'scan' | 'static'
-    transporte: str = "opcua"  # 'opcua' | 's7comm'
+    transporte: str = "opcua"  # 'opcua' | 's7comm' | 'ethernetip'
     rack: int = 0              # solo s7comm
     slot: int = 1              # solo s7comm (1 en 1200/1500, 2 en 300)
     s7_tags: str = ""          # solo s7comm: "nombre;DB1;offset;TIPO" por línea
@@ -34,6 +35,8 @@ class EndpointPlc:
     usuario: str = ""          # solo opcua con autenticación (opcional)
     password: str = ""         # solo opcua con autenticación (opcional)
     plc_id: str = ""           # identificador elegido por el usuario; vacío = la IP (host)
+    enip_tags: str = ""        # solo ethernetip: "nombre;IN;offset;TIPO[;factor]" por línea
+    enip: dict = field(default_factory=dict)   # solo ethernetip: modo, instancias, tamaños, RPI, orden de bytes…
 
     def publico(self) -> dict:
         """Representación sin contraseña, para la API."""
@@ -42,7 +45,7 @@ class EndpointPlc:
             "nombre": self.nombre, "origen": self.origen,
             "transporte": self.transporte, "rack": self.rack, "slot": self.slot,
             "s7_tags": self.s7_tags, "tsap_local": self.tsap_local, "tsap_remoto": self.tsap_remoto,
-            "usuario": self.usuario,
+            "usuario": self.usuario, "enip_tags": self.enip_tags, "enip": dict(self.enip or {}),
         }
 
 

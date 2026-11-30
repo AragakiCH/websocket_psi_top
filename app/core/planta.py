@@ -182,7 +182,9 @@ class PlcLogico(BaseModel):
     plc_id: str = Field(default="", description="Id del PLC en el backend. Vacío = el host (IP).")
     rack: int = 0
     slot: int = 0
-    transporte: str = Field(default="s7comm", description="s7comm | opcua")
+    transporte: str = Field(default="s7comm", description="s7comm | opcua | ethernetip")
+    enip_tags: str = Field(default="", description="Solo ethernetip: lista `nombre;IN|OUT;offset;TIPO[;factor]`.")
+    enip: dict = Field(default_factory=dict, description="Solo ethernetip: modo, instancias, tamaños, RPI…")
     s7_tags: str = Field(default="", description="Lista de tags S7comm para darlo de alta (cuando se tengan los offsets).")
     dbs: Dict[str, int] = Field(default_factory=dict,
                                 description="Nombre simbólico del DB → número (DB_DATA: 5). Permite casar los tags del "
@@ -1008,5 +1010,7 @@ class Planta:
                       "plc_id": p.plc_id or p.host}
             if (p.transporte or "s7comm") == "s7comm":
                 cuerpo.update({"rack": p.rack, "slot": p.slot or (2 if "300" in p.modelo else 1), "s7_tags": p.s7_tags})
+            elif p.transporte == "ethernetip":
+                cuerpo.update({"enip_tags": p.enip_tags, "enip": dict(p.enip or {})})
             salida.append(cuerpo)
         return salida

@@ -31,6 +31,7 @@ from app.api import (
     crud_routes,
     db_routes,
     escritura_routes,
+    ethernetip_routes,
     export_routes,
     historico_routes,
     planta_routes,
@@ -264,6 +265,7 @@ app.add_middleware(
 
 app.include_router(plc_routes.router)
 app.include_router(siemens_routes.router)
+app.include_router(ethernetip_routes.router)
 app.include_router(escritura_routes.router)
 app.include_router(db_routes.router)
 app.include_router(crud_routes.router)

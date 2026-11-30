@@ -29,6 +29,7 @@ from app.drivers.plc_driver import PlcDriver
 _REGISTRO: Dict[str, str] = {
     "opcua": "app.drivers.opcua_driver:OpcUaDriver",
     "s7comm": "app.drivers.s7comm_driver:S7CommDriver",
+    "ethernetip": "app.drivers.ethernetip_driver:EthernetIpDriver",
 }
 
 

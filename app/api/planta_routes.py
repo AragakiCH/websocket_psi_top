@@ -109,7 +109,9 @@ class CambioPlcLogico(BaseModel):
     plc_id: Optional[str] = Field(default=None, description="Id con el que está (o estará) dado de alta en el backend.")
     rack: Optional[int] = Field(default=None, ge=0, le=7)
     slot: Optional[int] = Field(default=None, ge=0, le=31)
-    transporte: Optional[str] = Field(default=None, description="s7comm | opcua")
+    transporte: Optional[str] = Field(default=None, description="s7comm | opcua | ethernetip")
+    enip_tags: Optional[str] = Field(default=None, description="Lista `nombre;IN|OUT;offset;TIPO[;factor]` (ethernetip).")
+    enip: Optional[dict] = Field(default=None, description="Opciones EtherNet/IP: modo, entrada, salida, tamaños…")
     s7_tags: Optional[str] = Field(default=None, description="Lista `nombre;DB;offset;TIPO` para el alta S7comm.")
     dbs: Optional[Dict[str, int]] = Field(default=None, description="DB simbólico → número: {\"DB_DATA\": 5}.")
     observacion: Optional[str] = None
@@ -129,8 +131,8 @@ async def cambiar_plc_logico(request: Request, nombre: str, cuerpo: CambioPlcLog
     if p is None:
         raise HTTPException(404, f"No existe el PLC lógico '{nombre}'.")
     cambios = {k: v for k, v in cuerpo.model_dump().items() if v is not None}
-    if "transporte" in cambios and cambios["transporte"] not in ("s7comm", "opcua"):
-        raise HTTPException(400, "transporte debe ser s7comm u opcua.")
+    if "transporte" in cambios and cambios["transporte"] not in ("s7comm", "opcua", "ethernetip"):
+        raise HTTPException(400, "transporte debe ser s7comm, opcua o ethernetip.")
     for k, v in cambios.items():
         setattr(p, k, v)
     planta.guardar()
@@ -160,6 +162,10 @@ async def alta_plcs(request: Request, solo: Optional[list] = Body(default=None, 
                 l.strip() and not l.strip().startswith("#") for l in (cuerpo.get("s7_tags") or "").splitlines()):
             resultados.append({"plc": nombre, "ok": False, "mensaje": "sin lista de tags S7comm con offsets: "
                                                                      "complétala en PUT /planta/plcs/{nombre} (s7_tags)"})
+            continue
+        if cuerpo["transporte"] == "ethernetip" and not (cuerpo.get("enip_tags") or "").strip():
+            resultados.append({"plc": nombre, "ok": False, "mensaje": "sin lista de tags EtherNet/IP: complétala en "
+                                                                     "PUT /planta/plcs/{nombre} (enip_tags y enip)"})
             continue
         r = await manager.add_plc(**cuerpo)
         resultados.append({"plc": nombre, "ok": bool(r.get("ok")), "mensaje": r.get("mensaje", ""), "plc_id": r.get("plc_id")})

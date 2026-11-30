@@ -7,7 +7,7 @@
 services:
   psitop:
     build: .
-    image: psi-top-backend:1.2.0
+    image: psi-top-backend:1.3.0
     container_name: psi_top_backend
     restart: unless-stopped
     # Variables del servicio (PLC_API_KEY, PLC_CORS_ORIGINS, etc.)
@@ -21,6 +21,10 @@ services:
     ports:
       # PUERTO_EN_EL_NAS:PUERTO_DEL_CONTENEDOR. Cambia el de la izquierda si 8000 está ocupado.
       - "8000:8000"
+      # EtherNet/IP en modo implícito (scanner): el gateway envía la E/S cíclica a este
+      # puerto UDP, que es fijo en el protocolo. No hace falta para OPC UA, S7comm ni
+      # EtherNet/IP en modo explícito; si el 2222/udp del NAS estuviera ocupado, quita esta línea.
+      - "2222:2222/udp"
     volumes:
       # plcs.json, tags, lista blanca, auditoría y la clave .clave sobreviven a
       # reinicios y a reconstrucciones de la imagen (volumen "psitop_datos").

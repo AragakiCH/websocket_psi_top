@@ -2,7 +2,7 @@
 #  PSI Top · backend Siemens (OPC UA + S7comm) -> WebSocket
 #  Imagen para Container Station (QNAP) o cualquier Docker x86_64 / arm64.
 #
-#  Construir:   docker build -t psi-top-backend:1.2.0 .
+#  Construir:   docker build -t psi-top-backend:1.3.0 .
 #  Ejecutar:    docker compose up -d     (ver docker-compose.yml)
 # ==========================================================================
 FROM python:3.12-slim
@@ -34,6 +34,8 @@ USER psitop
 
 VOLUME ["/data"]
 EXPOSE 8000
+# E/S cíclica de EtherNet/IP (modo implícito)
+EXPOSE 2222/udp
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.getenv('PLC_API_PORT','8000'), timeout=4)" || exit 1

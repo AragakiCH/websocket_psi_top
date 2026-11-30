@@ -62,13 +62,15 @@ está activa y los intervalos configurados.
 |---|---|---|
 | `host` | str | IP, hostname, `opc.tcp://ip:4840` o `s7://ip:102/rack/slot` |
 | `puerto` | int | OPC UA (defecto 4840). En S7comm, 102 salvo que indiques otro (pasarela con puerto propio) |
-| `transporte` | `opcua` \| `s7comm` | Vacío = `PLC_SIEMENS_TRANSPORTE`. Se deduce del prefijo de `host` |
+| `transporte` | `opcua` \| `s7comm` \| `ethernetip` | Vacío = `PLC_SIEMENS_TRANSPORTE`. Se deduce del prefijo de `host` (`opc.tcp://`, `s7://`, `enip://`) |
 | `nombre` | str | Nombre informativo (no es el id) |
 | `plc_id` | str | Identificador en la API y el WebSocket. Vacío = la IP |
 | `rack`, `slot` | int | S7comm. Slot 1 en S7-1200/1500, 2 en S7-300 |
 | `s7_tags` | str | S7comm, obligatorio. Una línea por tag: `nombre;DB1;offset;TIPO`, `nombre;%DB6.DBW10;INT`, `nombre;%MD202;REAL` (área M), `nombre;DB5;8;TIME_OF_DAY` |
 | `tsap_local`, `tsap_remoto` | str (hex) | S7comm con pasarela PROFIBUS/MPI→Ethernet o tipo de conexión propio, p. ej. `0100` / `0302`. Vacíos = de rack/slot |
 | `usuario`, `password` | str | OPC UA con autenticación (opcional) |
+| `enip_tags` | str | EtherNet/IP, obligatorio. Una línea por tag: `nombre;IN\|OUT;offset;TIPO[;factor]` |
+| `enip` | objeto | EtherNet/IP: `modo` (`explicito`/`implicito`), `entrada`, `salida`, `config`, `latido`, `tam_entrada`, `tam_salida`, `rpi_ms`, `conexion`, `orden_bytes`… Ver [`ETHERNETIP.md`](ETHERNETIP.md) |
 
 ```json
 → {"ok":true,"plc_id":"Linea1","endpoint":"s7://192.168.0.20:102/0/1","transporte":"s7comm",
@@ -153,6 +155,18 @@ editor del DB copiadas de TIA (Ctrl+A, Ctrl+C).
 o `{"ok":false,"error":"Línea 3: …"}`.
 
 ---
+
+## EtherNet/IP (previo al alta)
+
+Para un PLC detrás de un gateway PROFIBUS DP ↔ EtherNet/IP. Detalle y puesta
+en marcha en [`ETHERNETIP.md`](ETHERNETIP.md).
+
+| Método | Ruta | Para qué |
+|---|---|---|
+| POST | `/ethernetip/identificar` | `{"host"}` → producto, fabricante, revisión, serie |
+| POST | `/ethernetip/leer-assembly` | `{"host","instancia","orden_bytes"?}` → bloque en hex, por byte y como UINT/INT |
+| POST | `/ethernetip/probar-conexion` | `{"host","enip":{…implícito…}}` → abre la conexión de E/S, espera un paquete y cierra |
+| POST | `/ethernetip/validar-tags` | `{"enip_tags","enip"?}` → tags interpretados y bytes necesarios |
 
 ## Escritura
 

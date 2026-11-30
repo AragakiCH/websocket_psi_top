@@ -14,7 +14,13 @@ backend: no incluye ninguna vista.
 | Escritura | `write_value` con el Variant del servidor + relectura | `db_write` de los bytes del tag + relectura |
 | Endpoint | `opc.tcp://192.168.0.10:4840` | `s7://192.168.0.20:102/0/1` |
 
-Varios PLCs (de los dos transportes) conviven a la vez; cada uno tiene su
+Además, **EtherNet/IP** (`transporte: "ethernetip"`, puerto 44818) para PLCs que
+cuelgan de un gateway PROFIBUS DP ↔ EtherNet/IP (un S7-300 sin Ethernet): el
+backend lee el bloque de bytes que el PLC intercambia con el gateway, en modo
+explícito (petición/respuesta) o implícito (scanner, E/S cíclica por UDP 2222),
+con lista `nombre;IN|OUT;offset;TIPO[;factor]`. Ver [`docs/ETHERNETIP.md`](docs/ETHERNETIP.md).
+
+Varios PLCs (de los tres transportes) conviven a la vez; cada uno tiene su
 driver, su supervisor y su reconexión. Un PLC caído no afecta a los demás.
 
 ---
@@ -63,6 +69,7 @@ Dos simuladores incluidos (en dos terminales, con el venv activado):
 ```bash
 python tools/simulador_opcua.py          # imita un S7-1500 en opc.tcp://localhost:4840
 python tools/simulador_s7.py             # imita un S7-1200 por S7comm en el puerto 102 (Windows: sin más; Linux: como root)
+python tools/simulador_enip.py           # imita un gateway PROFIBUS DP ↔ EtherNet/IP (4 UInt de entrada, 4 de salida)
 python run.py
 ```
 
@@ -114,6 +121,8 @@ app/
     s7comm_driver.py        Siemens por S7comm (polling por DB, identificar, sondear DBs)
     s7_fuentes.py           Fuentes de TIA → offsets (parser .db/.udt/.scl y tabla pegada)
     escritura.py            Conversión segura JSON → tipo del PLC (rangos, booleanos…)
+    ethernetip_driver.py    EtherNet/IP (gateway DP↔EIP): bloque de bytes, explícito o implícito, orden de bytes
+    enip_protocolo.py       Cliente EtherNet/IP/CIP propio: sesión, Get/Set Assembly, Forward_Open, E/S por UDP
     registry.py             Fábrica: transporte → clase de driver (punto de extensión)
   core/                     ← orquestación, independiente del protocolo
     plc_manager.py          Multi-PLC: alta/baja/cambio, snapshot, health, escritura, intervalos por variable
@@ -144,11 +153,12 @@ app/
     historico_routes.py     /historico (qué tags se guardan en la BD, iniciar/detener)
     export_routes.py        /export/variables /export/excel (elegir variables o todo) /export/grabaciones /export/ficheros
     siemens_routes.py       /siemens/identificar /sondear-dbs /importar /validar-tags
+    ethernetip_routes.py    /ethernetip/identificar /leer-assembly /probar-conexion /validar-tags
     escritura_routes.py     /escritura y /escritura/permitidos
     websocket_routes.py     /ws
     deps.py                 Inyección de dependencias y clave de API
 tests/                      pytest: conversión, S7comm, fuentes TIA y API de punta a punta (driver falso)
-tools/                      simulador_opcua.py · simulador_s7.py · cliente_ws.py · importar_planta.py
+tools/                      simulador_opcua.py · simulador_s7.py · simulador_enip.py · cliente_ws.py · importar_planta.py
 scripts/                    setup / run / test para Windows y Linux
 docs/                       ARQUITECTURA · API · OPCUA · S7COMM · ESCRITURA · EXTENDER · PLANTA (+ planta/: Excel de equivalencias e inventario)
 ```
@@ -169,6 +179,7 @@ Todo por variables de entorno o `.env` con prefijo `PLC_`
 | `PLC_SAMPLING_INTERVAL_MS` | `1000` | Muestreo OPC UA (mín. 100 ms en S7-1500, 1000 en S7-1200) |
 | `PLC_PUBLISHING_INTERVAL_MS` | `500` | Publicación OPC UA |
 | `PLC_S7_POLL_INTERVAL_MS` | `250` | Polling S7comm |
+| `PLC_ENIP_POLL_INTERVAL_MS` | `500` | Lectura EtherNet/IP en modo explícito (en implícito manda el `rpi_ms` de cada dispositivo) |
 | `PLC_HEALTHCHECK_INTERVAL` | `5.0` | Watchdog + reconciliación (s) |
 | `PLC_AUTOSTART_PLCS` | `false` | Conectar también `PLC_STATIC_ENDPOINTS` / escanear al arrancar |
 | `PLC_DB_HOST` … `PLC_DB_PASSWORD` | *(vacío)* | Conexión inicial a SQL Server si aún no se configuró por `POST /db/conexion` |
@@ -212,6 +223,7 @@ en [`docs/API.md`](docs/API.md).
 | [`docs/API.md`](docs/API.md) | Todos los endpoints REST y el contrato del WebSocket, con ejemplos |
 | [`docs/OPCUA.md`](docs/OPCUA.md) | S7-1500 / S7-1200 por OPC UA: TIA Portal, browse, subscriptions, tipos, seguridad |
 | [`docs/S7COMM.md`](docs/S7COMM.md) | S7-1200/300/400 por S7comm: TIA Portal, formato de tags, importar fuentes, offsets |
+| [`docs/ETHERNETIP.md`](docs/ETHERNETIP.md) | PLC detrás de un gateway PROFIBUS DP ↔ EtherNet/IP: qué pedir, modos explícito/implícito, lista de tags, orden de bytes, puesta en marcha paso a paso |
 | [`docs/ESCRITURA.md`](docs/ESCRITURA.md) | Lista blanca, conversión de tipos, vuelta atrás, auditoría |
 | [`docs/EXTENDER.md`](docs/EXTENDER.md) | Cómo añadir un driver (Modbus…), un observador (historizador) o tu propio sistema de usuarios |
 | [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md) | Servicio de Windows / systemd, carpeta de datos, copias de seguridad, problemas frecuentes |

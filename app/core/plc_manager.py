@@ -113,7 +113,8 @@ class PlcManager:
         settings_plc = self._settings.para_plc(
             endpoint=ep.endpoint, transporte=ep.transporte, rack=ep.rack, slot=ep.slot,
             s7_tags=ep.s7_tags, usuario=ep.usuario, password=ep.password,
-            tsap_local=ep.tsap_local, tsap_remoto=ep.tsap_remoto)
+            tsap_local=ep.tsap_local, tsap_remoto=ep.tsap_remoto,
+            enip_tags=ep.enip_tags, enip=ep.enip)
         driver = crear_driver(ep.transporte, settings_plc)
         handler = SubscriptionHandler(
             driver=driver, manager=self._manager, settings=settings_plc, plc_id=plc_id,
@@ -134,6 +135,7 @@ class PlcManager:
                            rack: int = 0, slot: int = 0, s7_tags: str = "",
                            usuario: str = "", password: str = "", nombre: str = "",
                            plc_id: str = "", tsap_local: str = "", tsap_remoto: str = "",
+                           enip_tags: str = "", enip: Optional[dict] = None,
                            settings: Optional[Settings] = None) -> EndpointPlc:
         """
         Normaliza lo que manda el cliente (IP pelada, `opc.tcp://`, `s7://`)
@@ -155,10 +157,45 @@ class PlcManager:
             transporte = "s7comm"
         elif host.startswith("opc.tcp://"):
             transporte = "opcua"
+        elif host.lower().startswith(("enip://", "eip://", "ethernetip://")):
+            transporte = "ethernetip"
+        if transporte in ("enip", "eip", "ethernet/ip", "ethernet-ip"):
+            transporte = "ethernetip"
         if not transporte:
             transporte = (settings.siemens_transporte if settings else "opcua") or "opcua"
-        if transporte not in ("opcua", "s7comm"):
-            raise ValueError(f"Transporte desconocido '{transporte}'. Usa: opcua | s7comm.")
+        if transporte not in ("opcua", "s7comm", "ethernetip"):
+            raise ValueError(f"Transporte desconocido '{transporte}'. Usa: opcua | s7comm | ethernetip.")
+
+        if transporte == "ethernetip":
+            from app.drivers.ethernetip_driver import (
+                PUERTO_TCP,
+                endpoint_enip,
+                normalizar_opciones,
+                parsear_endpoint_enip,
+                parsear_tags_enip,
+            )
+            if "://" in host:
+                host_solo, puerto_enip = parsear_endpoint_enip(host)
+            else:
+                host_solo = host_de(host)
+                # Igual que en S7comm: 4840 es "no me han dicho puerto" → el 44818 de EtherNet/IP.
+                puerto_enip = int(puerto) if puerto and int(puerto) != PUERTO_OPCUA else PUERTO_TCP
+            opciones = normalizar_opciones(enip)            # ValueError con qué corregir
+            lista = parsear_tags_enip(enip_tags)            # ValueError con número de línea
+            if not lista:
+                raise ValueError(
+                    "EtherNet/IP necesita la lista de tags (nombre;IN;offset;TIPO, una por línea): por este "
+                    "protocolo solo viajan bytes y hay que decir qué es cada uno. Para ver el bloque crudo "
+                    "antes del alta: POST /ethernetip/leer-assembly.")
+            for t in lista:
+                tam = opciones["tam_entrada"] - opciones["salto_entrada"] if t.area == "IN" else opciones["tam_salida"]
+                if tam > 0 and t.offset + t.tamano > tam:
+                    raise ValueError(
+                        f"El tag '{t.nombre}' ocupa los bytes {t.offset}..{t.offset + t.tamano - 1} del área "
+                        f"{t.area}, que tiene {tam} bytes.")
+            return EndpointPlc(endpoint=endpoint_enip(host_solo, puerto_enip), host=host_solo, port=puerto_enip,
+                               nombre=nombre, origen="manual", transporte="ethernetip",
+                               enip_tags=enip_tags, enip=opciones, plc_id=(plc_id or "").strip())
 
         if transporte == "s7comm":
             if host.startswith("s7://"):
@@ -234,7 +271,12 @@ class PlcManager:
         base["puerto"] = base.pop("port")
         base.pop("endpoint", None)
         base.pop("origen", None)
-        base.update({k: v for k, v in campos.items() if v is not None})
+        cambios = {k: v for k, v in campos.items() if v is not None}
+        if isinstance(cambios.get("enip"), dict):
+            # Opciones EtherNet/IP: solo se pisan las que llegan, el resto se conserva.
+            cambios["enip"] = {**(base.get("enip") or {}),
+                               **{k: v for k, v in cambios["enip"].items() if v is not None}}
+        base.update(cambios)
         try:
             ep = self.construir_endpoint(settings=self._settings, **base)
         except ValueError as exc:
@@ -253,7 +295,8 @@ class PlcManager:
         settings_plc = self._settings.para_plc(
             endpoint=ep.endpoint, transporte=ep.transporte, rack=ep.rack, slot=ep.slot,
             s7_tags=ep.s7_tags, usuario=ep.usuario, password=ep.password,
-            tsap_local=ep.tsap_local, tsap_remoto=ep.tsap_remoto)
+            tsap_local=ep.tsap_local, tsap_remoto=ep.tsap_remoto,
+            enip_tags=ep.enip_tags, enip=ep.enip)
         ep.plc_id = plc_id
         nuevo = SubscriptionHandler(
             driver=crear_driver(ep.transporte, settings_plc), manager=self._manager,

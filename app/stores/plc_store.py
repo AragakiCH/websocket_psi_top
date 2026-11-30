@@ -24,7 +24,7 @@ from app.stores.base import Cifrador, escribir_json_atomico, leer_json_tolerante
 logger = logging.getLogger("plc_store")
 
 CAMPOS = ("plc_id", "endpoint", "host", "port", "nombre", "transporte", "rack", "slot",
-          "s7_tags", "tsap_local", "tsap_remoto", "usuario", "password")
+          "s7_tags", "tsap_local", "tsap_remoto", "usuario", "password", "enip_tags", "enip")
 
 
 class PlcStore:
@@ -54,6 +54,8 @@ class PlcStore:
                     usuario=d.get("usuario", "") or "",
                     password=self._cifrador.descifrar(d.get("password", "") or ""),
                     plc_id=d.get("plc_id", "") or "",
+                    enip_tags=d.get("enip_tags", "") or "",
+                    enip=d.get("enip") if isinstance(d.get("enip"), dict) else {},
                 ))
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Entrada de PLC ilegible en plcs.json: %s", exc)

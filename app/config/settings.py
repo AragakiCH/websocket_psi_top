@@ -168,6 +168,18 @@ class Settings(BaseSettings):
     s7_tsap_remoto: str = Field(default="")
 
     # ------------------------------------------------------------------ #
+    # EtherNet/IP (gateways PROFIBUS DP ↔ EtherNet/IP, islas de E/S)
+    # ------------------------------------------------------------------ #
+    enip_timeout: float = Field(default=5.0, description="Segundos para abrir sesión y por petición.")
+    enip_poll_interval_ms: int = Field(default=500, description="Periodo de lectura en modo explícito.")
+    # Puerto UDP LOCAL para la E/S cíclica (modo implícito). El estándar es 2222
+    # y los equipos envían ahí; solo se cambia para pruebas con el simulador.
+    enip_udp_puerto: int = Field(default=2222)
+    # Por PLC (los rellena `para_plc`): lista de tags y opciones de conexión.
+    enip_tags: str = Field(default="")
+    enip: dict = Field(default_factory=dict)
+
+    # ------------------------------------------------------------------ #
     # Reconexión y watchdog
     # ------------------------------------------------------------------ #
     reconnect_initial_delay: float = Field(default=2.0)
@@ -226,7 +238,8 @@ class Settings(BaseSettings):
     def para_plc(self, endpoint: str, transporte: str = "", rack: Optional[int] = None,
                  slot: Optional[int] = None, s7_tags: str = "",
                  usuario: str = "", password: str = "",
-                 tsap_local: str = "", tsap_remoto: str = "") -> "Settings":
+                 tsap_local: str = "", tsap_remoto: str = "",
+                 enip_tags: str = "", enip: Optional[dict] = None) -> "Settings":
         """
         Copia de settings personalizada para UN PLC. Se usa `model_copy`
         para no contaminar la configuración global ni la de otros PLCs.
@@ -241,6 +254,8 @@ class Settings(BaseSettings):
                 "s7_tsap_local": tsap_local or "",
                 "s7_tsap_remoto": tsap_remoto or "",
             })
+        if transporte == "ethernetip":
+            update.update({"enip_tags": enip_tags or "", "enip": dict(enip or {})})
         if usuario:
             update["opcua_username"] = usuario
             update["opcua_password"] = password or None

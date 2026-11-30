@@ -32,6 +32,29 @@ TAG_PLC = ["PLCs"]
 TAG_TAGS = ["Tags"]
 
 
+class OpcionesEnip(BaseModel):
+    """Opciones de un dispositivo EtherNet/IP (gateway PROFIBUS DP ↔ EtherNet/IP…). Ver docs/ETHERNETIP.md."""
+
+    modo: Optional[str] = Field(default=None, description="`explicito` (defecto: lectura por petición, sin ser "
+                                                          "scanner) o `implicito` (conexión de E/S cíclica).")
+    entrada: Optional[int] = Field(default=None, ge=0, le=65535,
+                                   description="Instancia de assembly que el dispositivo PRODUCE (PLC → PC). Defecto 100.")
+    salida: Optional[int] = Field(default=None, ge=0, le=65535,
+                                  description="Instancia de assembly que el dispositivo CONSUME (PC → PLC). Defecto 150.")
+    config: Optional[int] = Field(default=None, ge=0, le=65535, description="Instancia de configuración (implícito). Defecto 1.")
+    latido: Optional[int] = Field(default=None, ge=0, le=65535,
+                                  description="Instancia de latido para `input_only` / `listen_only`.")
+    tam_entrada: Optional[int] = Field(default=None, ge=0, le=500, description="Bytes de la entrada (obligatorio en implícito).")
+    tam_salida: Optional[int] = Field(default=None, ge=0, le=500, description="Bytes de la salida.")
+    rpi_ms: Optional[float] = Field(default=None, ge=2, le=60000, description="Periodo cíclico en ms (implícito). Defecto 100.")
+    conexion: Optional[str] = Field(default=None, description="`exclusive_owner` (defecto: enviamos las salidas), "
+                                                              "`input_only` o `listen_only` (solo leemos).")
+    orden_bytes: Optional[str] = Field(default=None, description="`big` (S7, defecto) | `little` | `big_swap` | `little_swap`.")
+    salto_entrada: Optional[int] = Field(default=None, ge=0, le=500, description="Bytes de cabecera a saltar en la entrada.")
+    run_idle: Optional[bool] = Field(default=None, description="Las salidas llevan cabecera run/idle de 32 bits (defecto sí).")
+    puerto_udp: Optional[int] = Field(default=None, ge=1, le=65535, description="Puerto UDP del dispositivo (defecto 2222).")
+
+
 class NuevoPlc(BaseModel):
     """
     Cuerpo de POST /plcs.
@@ -39,15 +62,18 @@ class NuevoPlc(BaseModel):
     OPC UA (S7-1500, S7-1200 FW >= 4.4): basta `host`.
     S7comm (S7-1200 sin OPC UA, S7-300/400): `transporte="s7comm"`, `slot`
     (1 en 1200/1500, 2 en 300) y la lista `s7_tags`.
+    EtherNet/IP (gateway PROFIBUS DP ↔ EtherNet/IP delante de un S7-300):
+    `transporte="ethernetip"`, la lista `enip_tags` y las opciones `enip`.
     """
 
-    host: str = Field(..., description="IP, hostname, `opc.tcp://host:4840` o `s7://host:102/rack/slot`.",
+    host: str = Field(..., description="IP, hostname, `opc.tcp://host:4840`, `s7://host:102/rack/slot` "
+                                       "o `enip://host:44818`.",
                       examples=["192.168.0.10"])
     puerto: int = Field(default=4840, ge=1, le=65535,
                         description="Puerto OPC UA (4840). En S7comm se usa el 102 salvo que indiques "
                                     "otro (pasarela PROFIBUS/MPI→Ethernet con puerto propio).")
-    transporte: str = Field(default="", description="`opcua` (defecto) o `s7comm`.",
-                            examples=["opcua", "s7comm"])
+    transporte: str = Field(default="", description="`opcua` (defecto), `s7comm` o `ethernetip`.",
+                            examples=["opcua", "s7comm", "ethernetip"])
     nombre: str = Field(default="", description="Nombre informativo (opcional). NO es el id.")
     plc_id: str = Field(default="", description="Identificador del PLC en la API y el WebSocket. "
                                                 "Vacío = la IP (p. ej. `192.168.0.1`).")
@@ -67,6 +93,12 @@ class NuevoPlc(BaseModel):
                                          "slot 2). Vacío = se calcula de rack/slot.")
     usuario: str = Field(default="", description="Solo OPC UA con autenticación (opcional).")
     password: str = Field(default="", description="Solo OPC UA con autenticación (opcional).")
+    enip_tags: str = Field(default="",
+                           description="Solo EtherNet/IP: lista de tags, una por línea: "
+                                       "`nombre;IN|OUT;offset;TIPO[;factor]` (p. ej. `estado;IN;0;UINT`, "
+                                       "`velocidad;IN;2;UINT;0.1`, `marcha;IN;8.0;BOOL`, `consigna;OUT;0;UINT`). "
+                                       "IN = lo que el PLC envía a la PC; OUT = lo que la PC envía al PLC.")
+    enip: Optional[OpcionesEnip] = Field(default=None, description="Solo EtherNet/IP: modo, instancias, tamaños…")
 
 
 class CambioPlc(BaseModel):
@@ -83,6 +115,8 @@ class CambioPlc(BaseModel):
     tsap_remoto: Optional[str] = Field(default=None, max_length=6)
     usuario: Optional[str] = None
     password: Optional[str] = None
+    enip_tags: Optional[str] = None
+    enip: Optional[OpcionesEnip] = Field(default=None, description="Solo se cambian las opciones que lleguen.")
 
 
 @router.get("/health", tags=["Sistema"], summary="Estado general del servicio",
@@ -123,6 +157,9 @@ async def agregar_plc(
         {"host": "192.168.0.10", "puerto": 4840, "transporte": "opcua"},
         {"host": "192.168.0.20", "transporte": "s7comm", "slot": 1, "nombre": "Linea1",
          "s7_tags": "temperatura;DB1;0;REAL\nmarcha;DB1;4.0;BOOL\ncontador;DB1;6;DINT"},
+        {"host": "192.168.0.50", "transporte": "ethernetip", "plc_id": "R3A-PLC", "nombre": "Gateway R3A",
+         "enip_tags": "estado;IN;0;UINT\nvel_maquina;IN;2;UINT;0.1\nhorometro;IN;4;UINT\nconsigna;OUT;0;UINT",
+         "enip": {"modo": "explicito", "entrada": 100, "salida": 150}},
     ]),
     usuario: str = Depends(exigir_api_key),
 ) -> dict:

@@ -106,9 +106,10 @@ tipos) o campo a campo con `PUT /planta/plcs/{nombre}`.
   tramo del tag (`ESTADO_MAQUINA;DB5;10;INT`) y los DB no optimizados; el
   importador deja en `s7_tags` las líneas con dirección conocida y, comentadas,
   las pendientes de offset. Con OPC UA los nombres coinciden directamente.
-* Los dos S7-300 por PROFIBUS no tienen `host`: cuando haya pasarela, pon su IP
-  en `PUT /planta/plcs/R3A-PLC` (`host`, `slot` = dirección del bus o TSAP en
-  el alta). Ver `docs/S7COMM.md`.
+* Los dos S7-300 por PROFIBUS no tienen `host`. Con un **gateway PROFIBUS DP ↔
+  EtherNet/IP** se enlazan con `transporte: "ethernetip"`, `enip_tags` y `enip`
+  en `PUT /planta/plcs/R3A-PLC` (ver `docs/ETHERNETIP.md`, §6). Con una pasarela
+  S7 (NETLink…), con `host` y `slot` = dirección del bus (ver `docs/S7COMM.md`).
 
 ## 4. Lo que calcula `GET /planta/estado`
 
