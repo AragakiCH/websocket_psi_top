@@ -247,11 +247,15 @@ def parsear_tags(texto: str) -> List[TagS7]:
             raise ValueError(f"Línea {n}: STRING necesita longitud: STRING[20]")
         if tipo != "BOOL" and bit:
             raise ValueError(f"Línea {n}: solo un BOOL lleva bit ({off}.{bit})")
-        if nombre in vistos:
-            raise ValueError(f"Línea {n}: el nombre '{nombre}' está repetido")
-        vistos.add(nombre)
-        salida.append(TagS7(nombre=nombre, db=int(db or 0), offset=int(off),
-                            bit=int(bit or 0), tipo=tipo, longitud=int(lon or 0), area=area))
+        tag = TagS7(nombre=nombre, db=int(db or 0), offset=int(off),
+                    bit=int(bit or 0), tipo=tipo, longitud=int(lon or 0), area=area)
+        # El tag se publica como "<bloque>.<nombre>" (DB101.PORCENTAJE_ON): el
+        # mismo nombre puede existir en varios DB, pero no dos veces en uno.
+        clave = (tag.bloque, nombre)
+        if clave in vistos:
+            raise ValueError(f"Línea {n}: el nombre '{nombre}' está repetido en {tag.bloque}")
+        vistos.add(clave)
+        salida.append(tag)
     return salida
 
 

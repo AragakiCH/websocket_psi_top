@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 """Cálculo de offsets a partir de las fuentes de TIA Portal (drivers/s7_fuentes.py)."""
-from app.drivers.s7_fuentes import numero_en_nombre, numero_explicito, parsear_fuentes
+from pathlib import Path
+
+import pytest
+
+from app.drivers.s7_fuentes import es_impresion, numero_en_nombre, numero_explicito, parsear_fuentes
 
 FUENTE_DB = '''
 DATA_BLOCK "Data_block_1"
@@ -157,3 +161,119 @@ def test_numero_en_nombre():
     assert numero_en_nombre("Data_block_1") == 1
     assert numero_en_nombre("DB7_Recetas") == 7
     assert numero_en_nombre("Datos") is None
+
+
+# ---------------------------------------------------------------------- #
+# Impresión de TIA (PDF pasado a texto) con varios DB
+# ---------------------------------------------------------------------- #
+IMPRESION = """
+  Totally Integrated
+  Automation Portal
+
+Bloque de datos_3 [DB23]
+Bloque de datos_3 Properties
+General
+Name            Bloque de datos_3          Number            23            Type           DB            Language       DB
+Numbering       Automatic
+
+Name                                Data type     Start value     Retain    Accessible Writ‐ Visible in Setpoint   Supervi‐    Comment
+                                                                            from       able HMI engi‐              sion
+                                                                            HMI/OPC from neering
+   Static
+       METRAJE_LUBRICACION_TC       Int           0               True      True       True True       False
+       METRAJE_LUBRICA‐             Int           0               True      True       True True       False
+       CION_TC_HMI
+       STOP_ASPIRACION_HMI          Time          T#0ms           True      True       True True       False
+       MANUAL_SEMI_AUTO             Int           0               False     True       True True       False
+  Totally Integrated
+  Automation Portal
+
+SECUENCIA [FC1]
+SECUENCIA Properties
+Name            Data type     Default value
+   Input
+       ARRANQUE     Bool      false
+
+DB_DATA [DB100]
+DB_DATA Properties
+General
+Name           DB_DATA            Number            100            Type           DB           Language        DB
+Numbering      Manual
+Name                     Data type        Start value               Retain    Accessible Writ‐ Visible in Setpoint   Supervi‐    Comment
+   Static
+       TURNO1_INI        Time_Of_Day      TOD#00:00:00              True      True       True True       False
+       FEC_HOR_PLC       DTL              DTL#1970-01-01-00:00:00   True      True       True True       False
+         YEAR            UInt             1970                      True      True       True True       False
+         MONTH           USInt            1                         True      True       True True       False
+         DAY             USInt            1                         True      True       True True       False
+         WEEKDAY         USInt            5                         True      True       True True       False
+         HOUR            USInt            0                         True      True       True True       False
+         MINUTE          USInt            0                         True      True       True True       False
+         SECOND          USInt            0                         True      True       True True       False
+         NANOSECOND      UDInt            0                         True      True       True True       False
+       TURNO1            Bool             false                     True      True       True True       False
+       ESTADO_MAQUINA    Int              0                         False     True       True True       False                   ESTADO DE ENCENDIDO O
+                                                                                                                                 DE MAQUINA
+       FP                Array[0..9] of                             False     True       True True       False
+                         Bool
+         FP[0]           Bool             false                     False     True       True True       False
+         FP[1]           Bool             false                     False     True       True True       False
+ Totally Integrated
+ Automation Portal
+Name                  Data type   Start value   Retain   Accessible Writ‐ Visible in   Setpoint   Supervi‐   Comment
+                                                         from       able HMI engi‐                sion
+       FP[2]          Bool        false         False    True       True True          False
+       FP[9]          Bool        false         False    True       True True          False
+       CONTADOR       DInt        0             True     True       True True          False
+"""
+
+
+def test_impresion_de_tia_con_varios_db():
+    assert es_impresion(IMPRESION)
+    bloques, avisos = parsear_fuentes([("dbs.pdf", IMPRESION)])
+    assert not avisos
+    # Solo los DB (el FC del documento se salta), cada uno con su número.
+    assert [(b.nombre, b.numero) for b in bloques] == [("Bloque de datos_3", 23), ("DB_DATA", 100)]
+    db23 = {t.nombre: t.linea(23) for t in bloques[0].tags}
+    # El nombre partido en dos líneas se recompone.
+    assert list(db23) == ["METRAJE_LUBRICACION_TC", "METRAJE_LUBRICACION_TC_HMI", "STOP_ASPIRACION_HMI",
+                          "MANUAL_SEMI_AUTO"]
+    assert db23["STOP_ASPIRACION_HMI"] == "STOP_ASPIRACION_HMI;DB23;4;TIME"
+    assert db23["MANUAL_SEMI_AUTO"] == "MANUAL_SEMI_AUTO;DB23;8;INT"
+
+    db100 = [t.linea(100) for t in bloques[1].tags]
+    assert db100[0] == "TURNO1_INI;DB100;0;TIME_OF_DAY"
+    # El DTL se publica desplegado (12 bytes) y sus filas hijas no se duplican.
+    assert db100[1:9] == ["FEC_HOR_PLC.YEAR;DB100;4;UINT", "FEC_HOR_PLC.MONTH;DB100;6;USINT",
+                          "FEC_HOR_PLC.DAY;DB100;7;USINT", "FEC_HOR_PLC.WEEKDAY;DB100;8;USINT",
+                          "FEC_HOR_PLC.HOUR;DB100;9;USINT", "FEC_HOR_PLC.MINUTE;DB100;10;USINT",
+                          "FEC_HOR_PLC.SECOND;DB100;11;USINT", "FEC_HOR_PLC.NANOSECOND;DB100;12;UDINT"]
+    assert db100[9:11] == ["TURNO1;DB100;16.0;BOOL", "ESTADO_MAQUINA;DB100;18;INT"]
+    # Array con el tipo partido en dos líneas, desplegado y cortado por un salto de página:
+    # 10 bits desde un byte par, y lo siguiente vuelve a byte par.
+    assert db100[11] == "FP[0];DB100;20.0;BOOL" and db100[20] == "FP[9];DB100;21.1;BOOL"
+    assert db100[21] == "CONTADOR;DB100;22;DINT" and len(db100) == 22
+    assert bloques[1].tamano == 26
+    assert all(any("OPTIMIZADO" in a for a in b.avisos) for b in bloques)
+
+
+PDF_I1A = Path(__file__).resolve().parent.parent / "docs" / "planta" / "I1A-PLC_DBs_TIA.pdf"
+
+
+def test_pdf_real_de_tia_del_i1a():
+    """El PDF que imprimió TIA con los 13 DB del I1A-PLC (CPU 1214C)."""
+    pypdf = pytest.importorskip("pypdf")
+    if not PDF_I1A.exists():
+        pytest.skip("sin el PDF de ejemplo")
+    texto = "\n".join(p.extract_text(extraction_mode="layout") or "" for p in pypdf.PdfReader(str(PDF_I1A)).pages)
+    bloques, avisos = parsear_fuentes([(PDF_I1A.name, texto)])
+    assert not avisos
+    assert {b.nombre: (b.numero, b.tamano, len(b.tags)) for b in bloques} == {
+        "Bloque de datos_1": (1, 58, 23), "Bloque de datos_2": (11, 136, 35), "Bloque de datos_3": (23, 36, 11),
+        "DB_DATA": (100, 76, 59), "DB_DATA2": (106, 12, 3), "DB_DATA3": (110, 26, 22),
+        "DB_TOT_TURNO1": (101, 92, 74), "DB_TOT_TURNO2": (102, 92, 74), "DB_TOT_TURNO3": (103, 92, 74),
+        "FECHA_HORA_ACTUAL": (24, 12, 8), "FECHA_HORA_NUEVA": (25, 12, 8), "SUMAS": (105, 48, 12),
+        "TOT_HORAS": (107, 34, 9)}
+    lineas = {t.linea(b.numero) for b in bloques for t in b.tags}
+    assert {"ESTADO_MAQUINA;DB100;44;INT", "PORCENTAJE_ON;DB101;88;REAL", "PORCENTAJE_ON;DB103;88;REAL",
+            "HOROMETRO_ON;DB107;24;REAL", "PRODUCCION_TURNO1;DB11;0;DINT", "TURNO1_ACT;DB100;42.3;BOOL"} <= lineas

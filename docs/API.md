@@ -153,6 +153,23 @@ DB, se indica en `db` (`{"nombre":"Bloque de datos_2","db":11,"contenido":"…"}
 o entre corchetes en el nombre (`"Bloque de datos_2 [DB11]"`) → `db_como`:
 `indicado`. Si la tabla no trae columna *Offset* el DB es de acceso
 optimizado: se avisa y los offsets son los que tendrá en acceso estándar.
+La respuesta incluye además `dbs` (nombre simbólico → número de DB) y
+`variables` (cuántas líneas lleva `s7_tags`).
+
+### `POST /siemens/importar-archivo`
+Lo mismo subiendo ficheros (multipart, campo `fichero`, uno o varios; campos
+opcionales `host`, `rack`, `slot`): el **PDF que imprime TIA** con los DB de
+un PLC —salen todos de una vez, cada uno con su número— o las fuentes
+`.db` / `.udt` / `.scl`.
+```bash
+curl -X POST http://NAS:8000/siemens/importar-archivo -F "fichero=@dbs_PLC.pdf"
+```
+```json
+{"ok":true,"variables":412,
+ "dbs":{"Bloque de datos_1":1,"Bloque de datos_2":11,"DB_DATA":100,"DB_TOT_TURNO1":101,"…":0},
+ "bloques":[{"nombre":"DB_DATA","db":100,"db_como":"indicado","tamano":76,"s7_tags":"…","avisos":["Este DB tiene ACCESO OPTIMIZADO…"]}],
+ "s7_tags":"VELOCIDAD_POSIZ;DB1;0;INT\n…"}
+```
 
 ### `POST /siemens/validar-tags`
 `{"s7_tags":"…"}` → `{"ok":true,"num_tags":2,"dbs":[1],"tags":[{"nombre","db","direccion","tipo","tipo_iec","bytes"}]}`

@@ -155,3 +155,14 @@ def test_endpoint_s7_con_puerto_y_tsap():
     for malo in ("xyz", "12345", "-1"):
         with pytest.raises(ValueError):
             parsear_tsap(malo)
+
+
+def test_mismo_nombre_en_dos_db_se_admite():
+    # PORCENTAJE_ON existe en DB101, DB102 y DB103 del mismo PLC: se publican
+    # como DB101.PORCENTAJE_ON… y no chocan. Dos veces en el mismo DB, sí.
+    from app.drivers.s7comm_driver import parsear_tags
+    tags = parsear_tags("PORCENTAJE_ON;DB101;88;REAL\nPORCENTAJE_ON;DB102;88;REAL\nTURNO;DB11;108;INT\nTURNO;%MW10;INT")
+    assert [f"{t.bloque}.{t.nombre}" for t in tags] == ["DB101.PORCENTAJE_ON", "DB102.PORCENTAJE_ON",
+                                                        "DB11.TURNO", "M.TURNO"]
+    with pytest.raises(ValueError, match="repetido en DB101"):
+        parsear_tags("PORCENTAJE_ON;DB101;88;REAL\nPORCENTAJE_ON;DB101;92;REAL")

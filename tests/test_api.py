@@ -144,6 +144,28 @@ def test_importar_tabla_pegada_con_numero_de_db(cliente):
 
 
 
+def test_importar_archivo_impresion_de_tia(cliente):
+    from tests.test_s7_fuentes import IMPRESION, PDF_I1A
+    # Como texto (lo mismo que sale del PDF): todos los DB, con su número y el mapa simbólico.
+    r = cliente.post("/siemens/importar-archivo", files={"fichero": ("dbs.txt", IMPRESION.encode(), "text/plain")})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["dbs"] == {"Bloque de datos_3": 23, "DB_DATA": 100} and d["variables"] == 26
+    assert "ESTADO_MAQUINA;DB100;18;INT" in d["s7_tags"].splitlines()
+    assert cliente.post("/siemens/validar-tags", json={"s7_tags": d["s7_tags"]}).status_code == 200
+    # El PDF real del I1A-PLC, tal cual lo imprime TIA.
+    if PDF_I1A.exists():
+        with PDF_I1A.open("rb") as fh:
+            r = cliente.post("/siemens/importar-archivo", files={"fichero": (PDF_I1A.name, fh, "application/pdf")})
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert len(d["bloques"]) == 13 and d["variables"] == 412
+        assert d["dbs"]["DB_TOT_TURNO2"] == 102 and d["dbs"]["Bloque de datos_2"] == 11
+    assert cliente.post("/siemens/importar-archivo",
+                        files={"fichero": ("vacio.pdf", b"", "application/pdf")}).status_code == 400
+
+
+
 def test_escritura_con_lista_blanca_y_vuelta_atras(cliente):
     plc_id = _alta(cliente)
 
@@ -631,3 +653,70 @@ def test_planta_api(cliente, tmp_path):
                 assert msg["contadores"]["maquinas"] == 25 and msg["lineas"]
                 break
         assert "planta" in tipos, tipos
+
+
+def test_i1a_ficheros_preparados_planta_e2e(cliente):
+    """
+    docs/planta/I1A-PLC_planta.json (sacado del PDF de TIA) contra un PLC
+    simulado con sus 13 DB: alta desde el modelo de planta, lectura de todos
+    los tags y la máquina I1A resuelta por el mapa DB simbólico → número.
+    """
+    import json
+    import socket
+    import struct
+    from pathlib import Path
+
+    snap7 = pytest.importorskip("snap7")
+    from snap7.type import SrvArea
+
+    fichero = Path(__file__).resolve().parent.parent / "docs" / "planta" / "I1A-PLC_planta.json"
+    if not fichero.exists():
+        pytest.skip("sin los ficheros de ejemplo del I1A")
+    cuerpo = json.loads(fichero.read_text(encoding="utf-8"))
+    r = cliente.post("/siemens/validar-tags", json={"s7_tags": cuerpo["s7_tags"]})
+    assert r.status_code == 200, r.text
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    puerto = sock.getsockname()[1]
+    sock.close()
+    tam = {1: 58, 11: 136, 23: 36, 100: 76, 106: 12, 110: 26, 101: 92, 102: 92, 103: 92, 24: 12, 25: 12,
+           105: 48, 107: 34}
+    assert sorted(cuerpo["dbs"].values()) == sorted(tam)
+    db = {n: bytearray(t) for n, t in tam.items()}
+    struct.pack_into(">h", db[100], 44, 1)                 # DB_DATA.ESTADO_MAQUINA = en marcha
+    db[100][42] = 0b10000                                  # DB_DATA.TURNO2_ACT (42.4)
+    struct.pack_into(">H", db[100], 24, 2026)              # DB_DATA.FEC_HOR_PLC.YEAR
+    struct.pack_into(">f", db[102], 88, 91.5)              # DB_TOT_TURNO2.PORCENTAJE_ON
+    struct.pack_into(">f", db[107], 24, 1234.5)            # TOT_HORAS.HOROMETRO_ON
+    struct.pack_into(">f", db[1], 10, 12.5)                # "Bloque de datos_1".PV_VEL_HSC2
+    marcas = bytearray(256)
+    srv = snap7.server.Server()
+    for n, datos in db.items():
+        srv.register_area(SrvArea.DB, n, datos)
+    srv.register_area(SrvArea.MK, 0, marcas)
+    srv.start(tcp_port=puerto)
+    time.sleep(0.3)
+    try:
+        r = cliente.put("/planta/plcs/I1A-PLC", json={**cuerpo, "host": f"s7://127.0.0.1:{puerto}/0/1"})
+        assert r.status_code == 200, r.text
+        r = cliente.post("/planta/plcs/alta", json={"solo": ["I1A-PLC"]})
+        assert r.status_code == 200 and r.json()["items"][0]["ok"], r.text
+        tags = {}
+        limite = time.time() + 10
+        while time.time() < limite:
+            tags = {t["tag"]: t["value"] for t in cliente.get("/tags", params={"plc": "172.16.50.12"}).json()["tags"]}
+            if tags.get("DB100.ESTADO_MAQUINA") == 1:
+                break
+            time.sleep(0.2)
+        assert len(tags) == 413
+        assert tags["DB100.TURNO2_ACT"] is True and tags["DB100.FEC_HOR_PLC.YEAR"] == 2026
+        assert tags["DB102.PORCENTAJE_ON"] == 91.5 and tags["DB101.PORCENTAJE_ON"] == 0.0
+        e = cliente.get("/planta/estado/I1A").json()["maquina"]
+        assert e["estado"] == "EN MARCHA" and e["turno_activo"] == 2
+        assert e["resumen"]["velocidad_principal"]["valor"] == 12.5
+        assert e["resumen"]["horometro"]["valor"] == 1234.5
+    finally:
+        cliente.delete("/plcs/172.16.50.12")
+        srv.stop()
+        srv.destroy()

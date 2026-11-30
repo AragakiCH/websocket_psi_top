@@ -66,9 +66,9 @@ ELEMENTALES: Dict[str, Tuple[str, int]] = {
     "BOOL": ("BOOL", 0),
     "BYTE": ("BYTE", 1), "CHAR": ("CHAR", 1), "SINT": ("SINT", 1), "USINT": ("USINT", 1),
     "WORD": ("WORD", 2), "INT": ("INT", 2), "UINT": ("UINT", 2),
-    "DATE": ("WORD", 2), "S5TIME": ("WORD", 2),
+    "DATE": ("DATE", 2), "S5TIME": ("WORD", 2),
     "DWORD": ("DWORD", 4), "DINT": ("DINT", 4), "UDINT": ("UDINT", 4),
-    "REAL": ("REAL", 4), "TIME": ("TIME", 4), "TIME_OF_DAY": ("DWORD", 4), "TOD": ("DWORD", 4),
+    "REAL": ("REAL", 4), "TIME": ("TIME", 4), "TIME_OF_DAY": ("TIME_OF_DAY", 4), "TOD": ("TIME_OF_DAY", 4),
     "LWORD": ("LWORD", 8), "LINT": ("LINT", 8), "ULINT": ("ULINT", 8), "LREAL": ("LREAL", 8),
 }
 
@@ -76,6 +76,13 @@ ELEMENTALES: Dict[str, Tuple[str, int]] = {
 #: Se saltan (reservando su espacio) y se avisa.
 OPACOS: Dict[str, int] = {"DTL": 12, "DATE_AND_TIME": 8, "DT": 8, "LTIME": 8,
                           "LDT": 8, "LTOD": 8, "WCHAR": 2}
+
+
+#: Un DTL (12 bytes) no es un valor simple, pero sus campos sí: se publica
+#: desplegado, igual que lo enseña el editor de TIA.
+DTL_MIEMBROS: List[Tuple[str, str]] = [
+    ("YEAR", "UINT"), ("MONTH", "USINT"), ("DAY", "USINT"), ("WEEKDAY", "USINT"),
+    ("HOUR", "USINT"), ("MINUTE", "USINT"), ("SECOND", "USINT"), ("NANOSECOND", "UDINT")]
 
 
 @dataclass
@@ -102,6 +109,8 @@ class BloqueCalculado:
     # "instancia": DATA_BLOCK "X" "FB"; "tipo": DATA_BLOCK "X" "UDT"; "global"
     clase: str = "global"
     base: str = ""
+    # Número de DB si la propia fuente lo dice ("DB_DATA [DB100]", impresión de TIA).
+    numero: Optional[int] = None
 
 
 class ErrorFuente(ValueError):
@@ -362,6 +371,14 @@ class _Layout:
             self.byte += (m["longitud"] + 2) * m.get("ancho", 1)
             return
 
+        if clase == "opaco" and m["tipo"] == "DTL":
+            self.a_palabra()
+            for campo, tipo in DTL_MIEMBROS:
+                self.colocar(f"{nombre}.", {"clase": "elemental", "tipo": tipo, "nombre": campo},
+                             udts, salida, avisos, pila)
+            self.a_palabra()
+            return
+
         if clase == "opaco":
             self.a_palabra()
             avisos.append(f"'{nombre}' ({m['tipo']}) no se puede mostrar como valor; se salta.")
@@ -545,7 +562,7 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
     se deja el prefijo hasta el final y se avisa.
     """
     salida = BloqueCalculado(nombre=nombre_fichero, optimizado=False, tamano=0,
-                             clase="pegado")
+                             clase="pegado", numero=numero_explicito(nombre_fichero))
     filas: List[Tuple[str, str, Optional[float]]] = []
     cabecera_con_offset: Optional[bool] = None      # None = no se pegó la cabecera
     huecos: List[int] = []                          # celdas entre el tipo y la 1.ª True/False
@@ -593,6 +610,8 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
                     if not es_bool:
                         retains.add(crudas[k].lower())
                     break
+        elif cabecera_con_offset:
+            candidatas = cols[idx_tipo + 1:idx_tipo + 2]
         else:
             candidatas = cols[idx_tipo + 1:]
         off: Optional[float] = None
@@ -609,6 +628,26 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
         salida.avisos.append("No se reconoció ninguna fila 'nombre / tipo'. Copia las "
                              "filas del editor del DB (Ctrl+A, Ctrl+C) y pégalas.")
         return salida
+
+    # Si el DB se copió (o imprimió) con los Array y los DTL desplegados,
+    # vienen también sus filas hijas (FP[0], FP[1]… / YEAR, MONTH…). El Array
+    # y el DTL ya generan esos tags: las filas hijas se descartan.
+    limpias: List[Tuple[str, str, Optional[float]]] = []
+    array_abierto = ""
+    dtl_pendiente: List[str] = []
+    for nombre, tipo, off in filas:
+        nodo = _tipo_tabla(tipo)
+        if dtl_pendiente and nombre.upper() == dtl_pendiente[0]:
+            dtl_pendiente.pop(0)
+            continue
+        dtl_pendiente = []
+        if array_abierto and nombre.startswith(array_abierto + "["):
+            continue
+        array_abierto = nombre if nodo["clase"] == "array" else ""
+        if nodo["clase"] == "opaco" and nodo["tipo"] == "DTL":
+            dtl_pendiente = [c for c, _ in DTL_MIEMBROS]
+        limpias.append((nombre, tipo, off))
+    filas = limpias
 
     # ¿La tabla trae de verdad una columna Offset?
     sin_columna = False
@@ -673,6 +712,96 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
     return salida
 
 
+# ====================================================================== #
+# Impresión de TIA (Proyecto → Imprimir → PDF) con varios DB
+# ====================================================================== #
+#
+# El documento que imprime TIA trae, para cada bloque, un título
+# "DB_DATA [DB100]", sus propiedades y la misma tabla del editor (con los
+# Array y DTL desplegados). Pasado a texto conservando las columnas (pypdf
+# en modo "layout", pdftotext -layout) queda:
+#
+#     DB_DATA [DB100]
+#     DB_DATA Properties
+#     ...
+#     Name            Data type      Start value    Retain   Accessible ...
+#        Static
+#            TURNO1_INI   Time_Of_Day    TOD#00:00:00   True     True ...
+#            FP           Array[0..9] of                False    True ...
+#                         Bool
+#
+# Es la forma más cómoda de traer TODOS los DB de un PLC de una vez, con su
+# número incluido. Los nombres y tipos largos vienen partidos en dos líneas.
+
+_RE_TITULO_BLOQUE = re.compile(r"^\s*(\S.*?)\s*\[\s*(DB|FB|FC|OB)\s*(\d+)\s*\]\s*$", re.I)
+_RE_CABECERA_IMPRESA = re.compile(r"^\s*(Name|Nombre)\s{2,}(Data type|Tipo de datos)\b(.*)$", re.I)
+_RE_ARRAY_PARTIDO = re.compile(r"^array\s*\[.+\]\s*of$", re.I)
+_RE_TROZO_NOMBRE = re.compile(r"^[\w\[\]\.]+$")
+
+
+def es_impresion(texto: str) -> bool:
+    """¿Es el texto de una impresión de TIA con bloques 'Nombre [DBn]'?"""
+    if not re.search(r"^\s*\S.*\[\s*DB\s*\d+\s*\]\s*$", texto, re.M | re.I):
+        return False
+    return any(_RE_CABECERA_IMPRESA.match(l) for l in texto.splitlines())
+
+
+def partir_impresion(texto: str) -> List[Tuple[str, int, str]]:
+    """
+    Texto de la impresión → [(nombre simbólico, número de DB, tabla)], con la
+    tabla ya limpia y tabulada (una fila por variable) para `parsear_tabla`.
+    Solo los DB: los FC/FB/OB del documento se saltan.
+    """
+    bloques: List[list] = []        # [nombre, numero, cabecera, filas]
+    actual: Optional[list] = None
+    en_tabla = False
+    nombre_partido = tipo_partido = False
+    for linea in texto.splitlines():
+        if not linea.strip():
+            continue
+        m = _RE_TITULO_BLOQUE.match(linea)
+        if m:
+            actual, en_tabla = None, False
+            if m.group(2).upper() == "DB":
+                actual = [m.group(1).strip(), int(m.group(3)), "", []]
+                bloques.append(actual)
+            continue
+        if actual is None:
+            continue
+        m = _RE_CABECERA_IMPRESA.match(linea)
+        if m:
+            if not en_tabla:
+                con_offset = bool(re.match(r"\s*(Offset|Desplaz)", m.group(3), re.I))
+                actual[2] = "Name\tData type\t" + ("Offset\tStart value" if con_offset else "Start value")
+            en_tabla = True
+            nombre_partido = tipo_partido = False
+            continue
+        if not en_tabla:
+            continue
+        celdas = [c for c in re.split(r"\s{2,}", linea.strip()) if c]
+        filas = actual[3]
+        if len(celdas) == 1:
+            trozo = celdas[0]
+            if nombre_partido and filas and _RE_TROZO_NOMBRE.match(trozo):
+                filas[-1][0] += trozo                       # "METRAJE_LUBRICA‐" + "CION_TC_HMI"
+                nombre_partido = False
+            elif tipo_partido and filas and _tipo_tabla(trozo)["clase"] != "desconocido":
+                filas[-1][1] += " " + trozo                 # "Array[0..9] of" + "Bool"
+                tipo_partido = False
+            continue    # sección (Static, Input…), resto de un comentario o del pie de página
+        partido = bool(_RE_ARRAY_PARTIDO.match(celdas[1]))
+        if not partido and _tipo_tabla(celdas[1])["clase"] == "desconocido":
+            continue    # resto de la cabecera ("from  able HMI engi‐  sion"), propiedades…
+        fila = list(celdas)
+        nombre_partido = fila[0].endswith(("\u2010", "-"))
+        if nombre_partido:
+            fila[0] = fila[0][:-1]
+        tipo_partido = partido
+        filas.append(fila)
+    return [(nombre, numero, "\n".join([cab or "Name\tData type"] + ["\t".join(f) for f in filas]))
+            for nombre, numero, cab, filas in bloques]
+
+
 def parsear_fuentes(ficheros: List[Tuple[str, str]]) -> Tuple[List[BloqueCalculado], List[str]]:
     """
     `ficheros`: [(nombre_fichero, contenido)]. Devuelve (bloques, avisos).
@@ -684,6 +813,15 @@ def parsear_fuentes(ficheros: List[Tuple[str, str]]) -> Tuple[List[BloqueCalcula
     avisos: List[str] = []
     tablas: List[BloqueCalculado] = []
     for nombre_f, contenido in ficheros:
+        if es_impresion(contenido):
+            partes = partir_impresion(contenido)
+            if not partes:
+                avisos.append(f"{nombre_f}: es una impresión de TIA pero no trae ningún DB.")
+            for nombre_db, numero, tabla in partes:
+                bloque = parsear_tabla(nombre_db, tabla)
+                bloque.numero = numero
+                tablas.append(bloque)
+            continue
         if es_tabla(contenido):
             tablas.append(parsear_tabla(nombre_f, contenido))
             continue

@@ -121,7 +121,44 @@ calcula los offsets que tendrá cuando se pase a acceso estándar, y hasta
 entonces S7comm no puede leerlo. Otra pista inequívoca: en un DB optimizado
 el *Retain* se marca variable por variable; en uno estándar, todo o nada.
 
+**C) El PDF que imprime TIA, con todos los DB de una vez.** Es lo más
+cómodo cuando el PLC tiene muchos DB: en el árbol del proyecto selecciona
+los DB (Ctrl+clic) → clic derecho → *Imprimir* → impresora *Microsoft Print
+to PDF* (documentar *Todo*, para que salgan las tablas). Sube el PDF:
+
+```bash
+curl -X POST http://NAS:8000/siemens/importar-archivo -F "fichero=@dbs_PLC.pdf"
+# opcional: -F "host=172.16.50.12" -F "slot=1"  → además comprueba qué DB deja leer el PLC
+```
+
+Del documento se saca cada DB con su **número** (`DB_DATA [DB100]`), se
+recomponen los nombres y tipos partidos en dos líneas, y los `Array` y
+`DTL` desplegados no se duplican. La respuesta trae:
+
+* `s7_tags` — todas las variables de todos los DB, para `POST /plcs`;
+* `dbs` — `{"DB_DATA": 100, "Bloque de datos_2": 11, …}`, el mapa nombre
+  simbólico → número que necesita el modelo de planta
+  (`PUT /planta/plcs/{nombre}`);
+* por bloque, los avisos (p. ej. que tiene acceso optimizado).
+
+El mismo endpoint admite también las fuentes `.db` / `.udt` / `.scl` como
+ficheros (`-F "fichero=@a.db" -F "fichero=@b.udt"`), sin tener que meter su
+texto en un JSON.
+
+Un `DTL` se publica desplegado (`FEC_HOR_PLC.YEAR`, `.MONTH`, `.DAY`,
+`.WEEKDAY`, `.HOUR`, `.MINUTE`, `.SECOND`, `.NANOSECOND`), y un
+`Time_Of_Day` como `TIME_OF_DAY` (`"06:00:00"`).
+
+Ejemplo real: `docs/planta/I1A-PLC_DBs_TIA.pdf` (los 13 DB del I1A-PLC, CPU
+1214C) → `docs/planta/I1A-PLC_alta_s7comm.json` (cuerpo de `POST /plcs`, 413
+variables) y `docs/planta/I1A-PLC_planta.json` (cuerpo de
+`PUT /planta/plcs/I1A-PLC`).
+
 La respuesta trae `s7_tags` listo para `POST /plcs`.
+
+**Nombres repetidos.** El tag se publica como `<bloque>.<nombre>`
+(`DB101.PORCENTAJE_ON`), así que el mismo nombre puede estar en varios DB
+del mismo PLC; lo que no puede es repetirse dentro de un DB.
 
 ## Qué hace el driver
 

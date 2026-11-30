@@ -8,6 +8,8 @@ Utilidades Siemens previas al alta de un PLC:
   POST /siemens/sondear-dbs   ¿qué DB existen en el PLC y de qué tamaño? (S7comm)
   POST /siemens/importar      fuentes de TIA (.db/.udt/.scl o tabla pegada)
                               -> lista de tags con offsets para S7comm
+  POST /siemens/importar-archivo  lo mismo subiendo ficheros: el PDF que
+                              imprime TIA con todos los DB, o las fuentes
   POST /siemens/validar-tags  comprueba la sintaxis de una lista s7_tags
 
 Ninguno registra nada: abren una conexión temporal y la cierran.
@@ -15,9 +17,10 @@ Ninguno registra nada: abren una conexión temporal y la cierran.
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core.endpoint import host_de
@@ -168,45 +171,52 @@ class ImportarSiemens(BaseModel):
                      "s7_tags": "temperatura;DB1;0;REAL", "avisos": []}],
         "dbs_plc": {"1": 10}, "avisos": [], "s7_tags": "temperatura;DB1;0;REAL"}}}}})
 async def importar(cuerpo: ImportarSiemens) -> dict:
-    from app.drivers.s7_fuentes import numero_en_nombre, numero_explicito, parsear_fuentes
+    return await _importar([(f.nombre, f.contenido, f.db) for f in cuerpo.fuentes],
+                           cuerpo.host, cuerpo.rack, cuerpo.slot)
+
+
+async def _importar(fuentes: List[tuple], host_txt: str, rack: int, slot: int) -> dict:
+    """`fuentes`: [(nombre, contenido, db|None)]. Común a /importar y /importar-archivo."""
+    from app.drivers.s7_fuentes import numero_en_nombre, parsear_fuentes
     from app.drivers.s7comm_driver import sondear_dbs
 
-    bloques, avisos = parsear_fuentes([(f.nombre, f.contenido) for f in cuerpo.fuentes])
-    # Número de DB dicho por el usuario: el campo `db` o "[DB11]" en el nombre.
-    indicado: Dict[str, int] = {}
-    for f in cuerpo.fuentes:
-        n = f.db or numero_explicito(f.nombre)
-        if n:
-            indicado[f.nombre] = n
+    bloques, avisos = parsear_fuentes([(nombre, contenido) for nombre, contenido, _ in fuentes])
+    # Número de DB dicho por el usuario en el campo `db` de la fuente. (Si va
+    # en el nombre —"Bloque de datos_2 [DB11]"— o en una impresión de TIA, ya
+    # lo trae el propio bloque en `numero`.)
+    indicado: Dict[str, int] = {nombre: db for nombre, _, db in fuentes if db}
 
     dbs_plc: Dict[int, int] = {}
-    host = host_de(cuerpo.host)
+    host = host_de(host_txt)
     if host:
         candidatos = set(range(1, 41))
         for b in bloques:
-            n = numero_en_nombre(b.nombre)
+            n = b.numero or numero_en_nombre(b.nombre)
             if n:
                 candidatos.add(n)
         candidatos.update(indicado.values())
         try:
-            dbs_plc = await sondear_dbs(host, cuerpo.rack, cuerpo.slot, sorted(candidatos))
+            dbs_plc = await sondear_dbs(host, rack, slot, sorted(candidatos))
         except Exception as exc:  # noqa: BLE001
             avisos.append(f"No se pudo sondear los DB del PLC ({exc}); asigna el número de DB a mano.")
 
-    # Emparejar cada bloque con un número de DB: por nombre y existe; por
-    # tamaño único; por nombre sin sondear; o que lo elija el usuario.
+    # Emparejar cada bloque con un número de DB: el indicado; por nombre y
+    # existe; por tamaño único; por nombre sin sondear; o que lo elija el usuario.
     usados: set = set()
     salida_bloques = []
     todas_lineas: List[str] = []
+    simbolicos: Dict[str, int] = {}
+    ilegibles: List[int] = []
     for b in bloques:
         db: Optional[int] = None
         como = ""
         por_nombre = numero_en_nombre(b.nombre) if b.clase != "pegado" else None
-        dicho = indicado.get(b.nombre) if b.clase == "pegado" else None
+        dicho = (indicado.get(b.nombre) or b.numero) if b.clase == "pegado" else None
         if dicho:
-            # Lo ha dicho el usuario: manda sobre cualquier deducción.
+            # Lo ha dicho el usuario (o el documento de TIA): manda sobre cualquier deducción.
             db, como = dicho, "indicado"
             if dbs_plc and dicho not in dbs_plc:
+                ilegibles.append(dicho)
                 b.avisos.append(f"El PLC no deja leer el DB{dicho}: no existe, tiene acceso optimizado o "
                                 f"PUT/GET no está permitido.")
         elif por_nombre and por_nombre in dbs_plc and por_nombre not in usados:
@@ -222,6 +232,9 @@ async def importar(cuerpo: ImportarSiemens) -> dict:
             if dbs_plc and b.tamano and dbs_plc.get(db) not in (None, b.tamano):
                 b.avisos.append(f"El DB{db} del PLC mide {dbs_plc[db]} bytes y la fuente calcula "
                                 f"{b.tamano}: puede que el PLC tenga otra versión del bloque.")
+            nombre_simbolico = re.sub(r"\s*\[\s*DB\s*\d+\s*\]\s*$", "", b.nombre, flags=re.I).strip()
+            if nombre_simbolico:
+                simbolicos[nombre_simbolico] = db
         if db is None and b.tags:
             b.avisos.append("No se sabe qué número de DB es: indícalo en `db` o en el nombre "
                             "(«Bloque de datos_2 [DB11]»). Las líneas salen con DB0 y así no sirven.")
@@ -236,9 +249,67 @@ async def importar(cuerpo: ImportarSiemens) -> dict:
             "s7_tags": "\n".join(lineas),
             "avisos": b.avisos,
         })
+    if ilegibles:
+        avisos.append(f"El PLC no deja leer {len(ilegibles)} de los DB indicados "
+                      f"({', '.join(f'DB{n}' for n in sorted(ilegibles))}): con acceso optimizado "
+                      f"S7comm no puede leerlos hasta desmarcarlo en TIA.")
     return {"ok": True, "bloques": salida_bloques,
             "dbs_plc": {str(k): v for k, v in sorted(dbs_plc.items())},
+            "dbs": simbolicos, "variables": len(todas_lineas),
             "avisos": avisos, "s7_tags": "\n".join(todas_lineas)}
+
+
+def _texto_de_pdf(datos: bytes) -> str:
+    """Texto del PDF conservando las columnas (hace falta para leer las tablas)."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        raise HTTPException(500, "Falta la librería pypdf para leer PDF: pip install -r requirements.txt")
+    import io
+    try:
+        lector = PdfReader(io.BytesIO(datos))
+        return "\n".join(pag.extract_text(extraction_mode="layout") or "" for pag in lector.pages)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(400, f"No se pudo leer el PDF: {type(exc).__name__}: {exc}")
+
+
+@router.post(
+    "/importar-archivo", summary="Subir la impresión de TIA (PDF) o las fuentes y obtener los tags",
+    description="Igual que `/siemens/importar`, pero subiendo los ficheros (multipart, campo "
+                "`fichero`, uno o varios): el **PDF que imprime TIA** con los DB de un PLC "
+                "(seleccionar los DB → Imprimir → Microsoft Print to PDF), o las fuentes "
+                "`.db` / `.udt` / `.scl`. Del PDF salen todos los DB de una vez, cada uno con su "
+                "número. Devuelve `s7_tags` (para `POST /plcs`) y `dbs` (nombre simbólico → número, "
+                "para `PUT /planta/plcs/{nombre}`).")
+async def importar_archivo(fichero: List[UploadFile] = File(..., description="PDF de TIA o fuentes .db/.udt/.scl"),
+                           host: str = Form(default="", description="IP del PLC para sondear sus DB (opcional)."),
+                           rack: int = Form(default=0, ge=0, le=7),
+                           slot: int = Form(default=1, ge=0, le=31)) -> dict:
+    fuentes: List[tuple] = []
+    for f in fichero:
+        datos = await f.read()
+        if not datos:
+            raise HTTPException(400, f"El fichero {f.filename or ''} está vacío.")
+        if len(datos) > 20_000_000:
+            raise HTTPException(413, f"El fichero {f.filename or ''} es demasiado grande (máx. 20 MB).")
+        nombre = f.filename or "fichero"
+        if datos[:5] == b"%PDF-" or nombre.lower().endswith(".pdf"):
+            texto = _texto_de_pdf(datos)
+            if not texto.strip():
+                raise HTTPException(400, f"{nombre}: el PDF no tiene texto (¿es una imagen escaneada?). "
+                                         f"Imprímelo desde TIA con «Microsoft Print to PDF».")
+        else:
+            texto = None
+            for codificacion in ("utf-8-sig", "utf-16", "cp1252"):
+                try:
+                    texto = datos.decode(codificacion)
+                    break
+                except UnicodeError:
+                    continue
+            if texto is None:
+                raise HTTPException(400, f"{nombre}: no es un PDF ni un fichero de texto.")
+        fuentes.append((nombre, texto, None))
+    return await _importar(fuentes, host, rack, slot)
 
 
 # ====================================================================== #

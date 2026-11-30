@@ -95,6 +95,8 @@ python tools/cliente_ws.py
 2. Si es S7comm: **`POST /siemens/importar`** con las fuentes de TIA
    (*Generate source from blocks* → `.db`/`.udt`) o las filas del editor del
    DB pegadas → devuelve `s7_tags` con los offsets calculados.
+   Con muchos DB: imprime los DB de TIA a PDF y súbelo a
+   **`POST /siemens/importar-archivo`** → todos los DB de una vez, con su número.
 3. **`POST /plcs`** → da de alta el PLC (queda guardado en `datos/plcs.json`
    y se reconecta solo al reiniciar).
 4. **`ws://host:8000/ws`** → `snapshot` inicial + cambios en vivo.
@@ -152,7 +154,7 @@ app/
     planta_routes.py        /planta (modelo, estado ordenado, PLC lógicos, importar Excel, historizar, BD)
     historico_routes.py     /historico (qué tags se guardan en la BD, iniciar/detener)
     export_routes.py        /export/variables /export/excel (elegir variables o todo) /export/grabaciones /export/ficheros
-    siemens_routes.py       /siemens/identificar /sondear-dbs /importar /validar-tags
+    siemens_routes.py       /siemens/identificar /sondear-dbs /importar /importar-archivo (PDF de TIA) /validar-tags
     ethernetip_routes.py    /ethernetip/identificar /leer-assembly /probar-conexion /validar-tags
     escritura_routes.py     /escritura y /escritura/permitidos
     websocket_routes.py     /ws

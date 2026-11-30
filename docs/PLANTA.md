@@ -111,6 +111,24 @@ tipos) o campo a campo con `PUT /planta/plcs/{nombre}`.
   en `PUT /planta/plcs/R3A-PLC` (ver `docs/ETHERNETIP.md`, §6). Con una pasarela
   S7 (NETLink…), con `host` y `slot` = dirección del bus (ver `docs/S7COMM.md`).
 
+### Ejemplo completo: I1A-PLC (172.16.50.12, CPU 1214C)
+
+Con el PDF de los DB que imprime TIA (`docs/planta/I1A-PLC_DBs_TIA.pdf`) y
+`POST /siemens/importar-archivo` salen la lista de tags y el mapa `dbs`. Ya
+están preparados en `docs/planta/I1A-PLC_planta.json`:
+
+```bash
+curl -X PUT  http://NAS:8000/planta/plcs/I1A-PLC -H "Content-Type: application/json" \
+     -d @docs/planta/I1A-PLC_planta.json          # transporte, slot, dbs y s7_tags (413 variables)
+curl -X POST http://NAS:8000/planta/plcs/alta -H "Content-Type: application/json" -d '{"solo":["I1A-PLC"]}'
+curl http://NAS:8000/planta/estado/I1A            # EN MARCHA / DETENIDA, turno, velocidades, horómetro…
+```
+
+Con `dbs`, `DB_DATA.ESTADO_MAQUINA` del modelo casa con el `DB100.ESTADO_MAQUINA`
+que publica el driver, y `DB_TOT_TURNO2.PORCENTAJE_ON` con `DB102.PORCENTAJE_ON`.
+Requisito en TIA: los DB con acceso estándar (no optimizado) y PUT/GET
+permitido; si no, el alta falla diciendo qué DB no se puede leer.
+
 ## 4. Lo que calcula `GET /planta/estado`
 
 ```jsonc
