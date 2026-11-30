@@ -140,6 +140,9 @@ class FuenteTia(BaseModel):
     nombre: str = Field(..., description="Nombre del fichero (.db, .udt, .scl) o cualquier etiqueta.")
     contenido: str = Field(..., max_length=4_000_000,
                            description="Texto del fichero, o las filas del editor del DB pegadas.")
+    db: Optional[int] = Field(default=None, ge=1, le=65535,
+                              description="Número del DB (para filas pegadas, que no lo traen). También vale "
+                                          "ponerlo en `nombre` como aparece en TIA: `Bloque de datos_2 [DB11]`.")
 
 
 class ImportarSiemens(BaseModel):
@@ -165,10 +168,16 @@ class ImportarSiemens(BaseModel):
                      "s7_tags": "temperatura;DB1;0;REAL", "avisos": []}],
         "dbs_plc": {"1": 10}, "avisos": [], "s7_tags": "temperatura;DB1;0;REAL"}}}}})
 async def importar(cuerpo: ImportarSiemens) -> dict:
-    from app.drivers.s7_fuentes import numero_en_nombre, parsear_fuentes
+    from app.drivers.s7_fuentes import numero_en_nombre, numero_explicito, parsear_fuentes
     from app.drivers.s7comm_driver import sondear_dbs
 
     bloques, avisos = parsear_fuentes([(f.nombre, f.contenido) for f in cuerpo.fuentes])
+    # Número de DB dicho por el usuario: el campo `db` o "[DB11]" en el nombre.
+    indicado: Dict[str, int] = {}
+    for f in cuerpo.fuentes:
+        n = f.db or numero_explicito(f.nombre)
+        if n:
+            indicado[f.nombre] = n
 
     dbs_plc: Dict[int, int] = {}
     host = host_de(cuerpo.host)
@@ -178,6 +187,7 @@ async def importar(cuerpo: ImportarSiemens) -> dict:
             n = numero_en_nombre(b.nombre)
             if n:
                 candidatos.add(n)
+        candidatos.update(indicado.values())
         try:
             dbs_plc = await sondear_dbs(host, cuerpo.rack, cuerpo.slot, sorted(candidatos))
         except Exception as exc:  # noqa: BLE001
@@ -192,7 +202,14 @@ async def importar(cuerpo: ImportarSiemens) -> dict:
         db: Optional[int] = None
         como = ""
         por_nombre = numero_en_nombre(b.nombre) if b.clase != "pegado" else None
-        if por_nombre and por_nombre in dbs_plc and por_nombre not in usados:
+        dicho = indicado.get(b.nombre) if b.clase == "pegado" else None
+        if dicho:
+            # Lo ha dicho el usuario: manda sobre cualquier deducción.
+            db, como = dicho, "indicado"
+            if dbs_plc and dicho not in dbs_plc:
+                b.avisos.append(f"El PLC no deja leer el DB{dicho}: no existe, tiene acceso optimizado o "
+                                f"PUT/GET no está permitido.")
+        elif por_nombre and por_nombre in dbs_plc and por_nombre not in usados:
             db, como = por_nombre, "nombre"
         elif dbs_plc and b.tamano:
             iguales = [n for n, t in dbs_plc.items() if t == b.tamano and n not in usados]
@@ -205,6 +222,9 @@ async def importar(cuerpo: ImportarSiemens) -> dict:
             if dbs_plc and b.tamano and dbs_plc.get(db) not in (None, b.tamano):
                 b.avisos.append(f"El DB{db} del PLC mide {dbs_plc[db]} bytes y la fuente calcula "
                                 f"{b.tamano}: puede que el PLC tenga otra versión del bloque.")
+        if db is None and b.tags:
+            b.avisos.append("No se sabe qué número de DB es: indícalo en `db` o en el nombre "
+                            "(«Bloque de datos_2 [DB11]»). Las líneas salen con DB0 y así no sirven.")
         lineas = [t.linea(db or 0) for t in b.tags]
         if db is not None and not b.optimizado:
             todas_lineas.extend(lineas)

@@ -102,6 +102,25 @@ número: por el nombre (`Data_block_1` → DB1) o por tamaño único. Un DB con
 como `contenido` (con o sin cabecera). Si la columna *Offset* trae números
 se usan tal cual; si no (DB sin compilar), se calculan.
 
+Las filas pegadas no dicen qué número de DB son: ponlo en `db`, o deja en
+`nombre` el texto del árbol de TIA, que lo lleva entre corchetes:
+
+```json
+{"host":"172.16.50.12","slot":1,"fuentes":[
+  {"nombre":"Bloque de datos_1 [DB1]","contenido":"…filas pegadas…"},
+  {"nombre":"Bloque de datos_2","db":11,"contenido":"…"}]}
+```
+
+(El nombre y el número no tienen por qué coincidir: «Bloque de datos_2»
+puede ser el DB11.) Varios DB a la vez: una fuente por DB; el `s7_tags` de
+la respuesta los trae todos juntos.
+
+Si la tabla **no trae columna Offset** —detrás del tipo viene directamente
+el *Start value*— el DB tiene **acceso optimizado**: la respuesta lo avisa,
+calcula los offsets que tendrá cuando se pase a acceso estándar, y hasta
+entonces S7comm no puede leerlo. Otra pista inequívoca: en un DB optimizado
+el *Retain* se marca variable por variable; en uno estándar, todo o nada.
+
 La respuesta trae `s7_tags` listo para `POST /plcs`.
 
 ## Qué hace el driver

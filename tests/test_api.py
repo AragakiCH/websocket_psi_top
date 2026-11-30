@@ -122,6 +122,28 @@ def test_importar_fuentes_sin_plc(cliente):
     assert r.json()["s7_tags"] == "a;DB3;0.0;BOOL\nb;DB3;2;REAL"
 
 
+def test_importar_tabla_pegada_con_numero_de_db(cliente):
+    from tests.test_s7_fuentes import TABLA_OPTIMIZADA
+    # El número de DB va en el nombre, tal cual se ve en el árbol de TIA…
+    r = cliente.post("/siemens/importar", json={"fuentes": [
+        {"nombre": "Bloque de datos_1 [DB1]", "contenido": TABLA_OPTIMIZADA}]})
+    b = r.json()["bloques"][0]
+    assert b["db"] == 1 and b["db_como"] == "indicado"
+    assert b["s7_tags"].splitlines()[:3] == ["VELOCIDAD_POSIZ;DB1;0;INT", "BAJA_VELOCIDAD;DB1;2;INT",
+                                             "PRIMERA_VELOCIDAD;DB1;4;INT"]
+    assert r.json()["s7_tags"] == b["s7_tags"]
+    # …o en el campo `db`. Sin ninguno de los dos se avisa en vez de callar.
+    r = cliente.post("/siemens/importar", json={"fuentes": [
+        {"nombre": "Bloque de datos_2", "db": 11, "contenido": TABLA_OPTIMIZADA}]})
+    assert r.json()["bloques"][0]["s7_tags"].startswith("VELOCIDAD_POSIZ;DB11;0;INT")
+    r = cliente.post("/siemens/importar", json={"fuentes": [
+        {"nombre": "Bloque de datos_2", "contenido": TABLA_OPTIMIZADA}]})
+    b = r.json()["bloques"][0]
+    assert b["db"] is None and any("número de DB" in a for a in b["avisos"])
+    assert r.json()["s7_tags"] == ""
+
+
+
 def test_escritura_con_lista_blanca_y_vuelta_atras(cliente):
     plc_id = _alta(cliente)
 

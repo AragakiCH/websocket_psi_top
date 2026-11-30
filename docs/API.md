@@ -148,7 +148,11 @@ Qué DB existen y de qué tamaño (los optimizados no aparecen). Vacío = 1..40.
 manda tal cual a `POST /plcs`. `db_como`: `nombre` (el nombre decía el
 número y existe), `tamaño` (único DB con ese tamaño), `nombre (sin sondear)`
 o vacío (elegir a mano). El `contenido` puede ser también las filas del
-editor del DB copiadas de TIA (Ctrl+A, Ctrl+C).
+editor del DB copiadas de TIA (Ctrl+A, Ctrl+C); como no traen el número de
+DB, se indica en `db` (`{"nombre":"Bloque de datos_2","db":11,"contenido":"…"}`)
+o entre corchetes en el nombre (`"Bloque de datos_2 [DB11]"`) → `db_como`:
+`indicado`. Si la tabla no trae columna *Offset* el DB es de acceso
+optimizado: se avisa y los offsets son los que tendrá en acceso estándar.
 
 ### `POST /siemens/validar-tags`
 `{"s7_tags":"…"}` → `{"ok":true,"num_tags":2,"dbs":[1],"tags":[{"nombre","db","direccion","tipo","tipo_iec","bytes"}]}`

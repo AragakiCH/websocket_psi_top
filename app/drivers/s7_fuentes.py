@@ -453,10 +453,46 @@ def _colocar_bloque(b: dict, udts: Dict[str, dict]) -> BloqueCalculado:
 #
 # Si la columna Offset trae números se USAN tal cual (es lo que dice TIA);
 # si no, se calculan con el mismo motor que para las fuentes.
+#
+# OJO: un DB con ACCESO OPTIMIZADO no tiene columna Offset, y lo que viene
+# detrás del tipo es el "Start value":
+#     Name  Data type  Start value  Retain  Accessible from HMI ...
+# Tomar ese número por un offset daría direcciones absurdas (0, 20, 50…).
+# Se distingue de tres formas, por orden: la cabecera (si se pegó), la
+# posición de la primera celda True/False (Retain) respecto al tipo, y que
+# los supuestos offsets sean coherentes (crecientes y sin solaparse).
 
 _TIPOS_TABLA = {t.lower(): t for t in list(ELEMENTALES) + list(OPACOS) + ["STRING", "WSTRING"]}
 _RE_ARRAY_TABLA = re.compile(r"^array\s*\[(.+)\]\s*of\s+(.+)$", re.I)
 _RE_STRING_TABLA = re.compile(r"^(w?string)\s*(?:\[\s*(\d+)\s*\])?$", re.I)
+_BOOL_TABLA = {"true", "false", "verdadero", "falso", "wahr", "falsch"}
+_RE_OFFSET_TABLA = re.compile(r"^(\d+)(?:\.(\d))?$")
+
+
+def _offsets_coherentes(filas: List[Tuple[str, str, Optional[float]]]) -> bool:
+    """
+    ¿Pueden ser offsets de verdad? Tienen que crecer y un tipo elemental no
+    puede solaparse con el siguiente (un INT en el byte 0 obliga a que el
+    siguiente empiece en el 2 o después). Los "Start value" de un DB
+    optimizado (0, 0, 20, 0, 50…) no pasan esta prueba.
+    """
+    previo: Optional[float] = None
+    tam_previo = 0.0
+    for _nombre, tipo, off in filas:
+        if off is None:
+            continue
+        if previo is not None and off < previo + tam_previo - 1e-9:
+            return False
+        nodo = _tipo_tabla(tipo)
+        if nodo["clase"] == "elemental":
+            tam = ELEMENTALES[nodo["tipo"]][1]
+            tam_previo = float(tam) if tam else 0.1      # BOOL: un bit
+        elif nodo["clase"] == "opaco":
+            tam_previo = float(nodo["bytes"])
+        else:
+            tam_previo = 0.0    # struct / array / string: sus filas hijas pueden repetir el offset
+        previo = off
+    return True
 
 
 def es_tabla(texto: str) -> bool:
@@ -511,24 +547,29 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
     salida = BloqueCalculado(nombre=nombre_fichero, optimizado=False, tamano=0,
                              clase="pegado")
     filas: List[Tuple[str, str, Optional[float]]] = []
+    cabecera_con_offset: Optional[bool] = None      # None = no se pegó la cabecera
+    huecos: List[int] = []                          # celdas entre el tipo y la 1.ª True/False
+    retains: set = set()
     for linea in texto.splitlines():
         if not linea.strip():
             continue
-        cols = [c.strip() for c in linea.split("\t")]
-        if len(cols) < 2:
-            cols = re.split(r"\s{2,}", linea.strip())
+        crudas = [c.strip() for c in linea.split("\t")]
+        con_tabs = len(crudas) >= 2
+        if not con_tabs:
+            crudas = re.split(r"\s{2,}", linea.strip())
         # TIA pega columnas VACÍAS delante (la del icono, la de la sangría):
         # el nombre es la primera celda con texto, no la celda 0.
-        cols = [c for c in cols if c != ""]
+        pos = [i for i, c in enumerate(crudas) if c != ""]
+        cols = [crudas[i] for i in pos]
         if not cols:
             continue
         nombre = cols[0].strip('"')
         if nombre.lower() in ("name", "nombre"):
+            cabecera_con_offset = any("offset" in c.lower() or "desplaz" in c.lower() for c in cols[1:])
             continue  # cabecera
         if len(cols) < 2:
             continue  # "Static", "Input"...: fila de sección, sin tipo
-        # El tipo es la PRIMERA celda posterior que parezca un tipo; el
-        # offset, el primer número "n" o "n.b" que venga después de él.
+        # El tipo es la PRIMERA celda posterior que parezca un tipo.
         tipo = ""
         idx_tipo = -1
         for i, c in enumerate(cols[1:], 1):
@@ -538,9 +579,25 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
         if not tipo:
             salida.avisos.append(f"Fila «{nombre}»: no se reconoció su tipo ({cols[1]}); se salta.")
             continue
+        # El offset es la celda que sigue al tipo (con tabuladores se conoce
+        # la posición exacta; sin ellos, el primer "n" o "n.b" posterior).
+        j_tipo = pos[idx_tipo]
+        if con_tabs:
+            candidatas = crudas[j_tipo + 1:j_tipo + 2]
+            # En una fila BOOL el propio Start value es "false"/"true": la
+            # primera celda booleana llega una posición antes y no es el Retain.
+            es_bool = _tipo_tabla(tipo).get("tipo") == "BOOL"
+            for k in range(j_tipo + 1, len(crudas)):
+                if crudas[k].lower() in _BOOL_TABLA:
+                    huecos.append(k - j_tipo - 1 + (1 if es_bool else 0))
+                    if not es_bool:
+                        retains.add(crudas[k].lower())
+                    break
+        else:
+            candidatas = cols[idx_tipo + 1:]
         off: Optional[float] = None
-        for c in cols[idx_tipo + 1:]:
-            m = re.match(r"^(\d+)(?:\.(\d))?$", c)
+        for c in candidatas:
+            m = _RE_OFFSET_TABLA.match(c)
             if m:
                 off = float(m.group(1)) + (int(m.group(2)) / 10.0 if m.group(2) else 0.0)
                 break
@@ -553,11 +610,33 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
                              "filas del editor del DB (Ctrl+A, Ctrl+C) y pégalas.")
         return salida
 
+    # ¿La tabla trae de verdad una columna Offset?
+    sin_columna = False
+    if cabecera_con_offset is not None:
+        sin_columna = not cabecera_con_offset
+    elif huecos:
+        # Estándar: tipo, Offset, Start value, Retain → 2 celdas en medio.
+        # Optimizado: tipo, Start value, Retain → 1 celda.
+        sin_columna = max(set(huecos), key=huecos.count) < 2
+    if not sin_columna and not _offsets_coherentes(filas):
+        sin_columna = True
+    if sin_columna:
+        filas = [(n, t, None) for n, t, _ in filas]
+
     hay_offsets = any(o is not None for _, _, o in filas)
-    if not hay_offsets:
-        salida.avisos.append("Las filas no traen Offset (el DB no está compilado o es "
-                             "optimizado): se han calculado. Compila y carga el DB en "
-                             "TIA para estar seguro.")
+    if sin_columna:
+        seguro = len(retains) > 1     # Retain distinto por variable: solo existe en DB optimizados
+        salida.avisos.append(
+            ("Este DB tiene ACCESO OPTIMIZADO (no trae columna Offset y el Retain cambia de una "
+             "variable a otra): " if seguro else
+             "La tabla no trae columna Offset, así que el DB casi seguro tiene ACCESO OPTIMIZADO: ")
+            + "S7comm no puede leerlo así. En TIA: Propiedades del DB → Atributos → desmarcar "
+              "«Acceso optimizado al bloque», compilar y cargar. Los offsets de aquí están "
+              "calculados para cuando el DB sea de acceso estándar; compáralos entonces con la "
+              "columna Offset.")
+    elif not hay_offsets:
+        salida.avisos.append("Las filas no traen Offset (el DB no está compilado): se han "
+                             "calculado. Compila y carga el DB en TIA para estar seguro.")
 
     lay = _Layout()
     pila: List[Tuple[str, Optional[float], int]] = []   # (prefijo, offset_ini, tam_aprox)
@@ -628,8 +707,21 @@ def parsear_fuentes(ficheros: List[Tuple[str, str]]) -> Tuple[List[BloqueCalcula
 
 def numero_en_nombre(nombre: str) -> Optional[int]:
     """'Data_block_1' -> 1, 'DB7_Recetas' -> 7, 'Datos' -> None."""
-    m = re.search(r"(?:^|[^A-Za-z0-9])DB\s*_?(\d+)", nombre, re.I)
+    n = numero_explicito(nombre)
+    if n is not None:
+        return n
+    m = re.search(r"(\d+)\s*$", nombre)
+    return int(m.group(1)) if m else None
+
+
+def numero_explicito(nombre: str) -> Optional[int]:
+    """
+    Solo si el nombre DICE el número de DB: 'DB7', 'Bloque de datos_2 [DB11]',
+    'DB_DATA [DB100]' -> 7, 11, 100. 'Bloque de datos_2' -> None (ese 2 no es
+    el número del DB: en TIA el nombre y el número no tienen por qué coincidir).
+    """
+    m = re.search(r"\[\s*DB\s*(\d+)\s*\]", nombre, re.I)
     if m:
         return int(m.group(1))
-    m = re.search(r"(\d+)\s*$", nombre)
+    m = re.search(r"(?:^|[^A-Za-z0-9])DB\s*_?(\d+)(?![A-Za-z0-9])", nombre, re.I)
     return int(m.group(1)) if m else None
