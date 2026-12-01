@@ -328,30 +328,48 @@ class SubscriptionHandler:
     # Supervisor: conexión + reconexión con backoff exponencial
     # ------------------------------------------------------------------ #
     async def _supervisor(self) -> None:
+        """
+        Conecta y, si no puede o la conexión cae, reintenta SIEMPRE con espera
+        creciente (hasta `reconnect_max_delay`). Un PLC apagado o fuera de la
+        red no deja de buscarse; en cuanto responde, queda conectado.
+        """
         delay = self._settings.reconnect_initial_delay
+        fallos_iguales = 0          # intentos seguidos con el mismo error (para no llenar el log)
+        error_previo = ""
         while self._running:
             try:
-                self.estado_conexion = "conectando"
-                self._log(logging.INFO, "Intentando conectar con el PLC...")
+                self.estado_conexion = "reconectando" if fallos_iguales else "conectando"
+                self._log(logging.DEBUG if fallos_iguales else logging.INFO, "Intentando conectar con el PLC...")
                 await self._conectar_y_suscribir()
                 delay = self._settings.reconnect_initial_delay
                 self.estado_conexion = "conectado"
                 self.ultimo_error = ""
                 self.conectado_desde = _ahora_iso()
-                self._log(logging.INFO, "PLC conectado y suscripción activa.")
+                if fallos_iguales:
+                    self._log(logging.INFO, "PLC conectado tras %d intento(s) fallido(s); suscripción activa.", fallos_iguales)
+                else:
+                    self._log(logging.INFO, "PLC conectado y suscripción activa.")
+                fallos_iguales, error_previo = 0, ""
                 await self._vigilar_conexion()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001
                 self.estado_conexion = "reconectando"
                 self.ultimo_error = f"{type(exc).__name__}: {exc}"[:400]
-                self._log(logging.ERROR, "Fallo de conexión con el PLC: %s", exc)
+                # El mismo error una y otra vez (PLC apagado): se escribe la
+                # primera vez y luego un recordatorio cada 20 intentos.
+                fallos_iguales = fallos_iguales + 1 if self.ultimo_error == error_previo else 1
+                error_previo = self.ultimo_error
+                if fallos_iguales == 1:
+                    self._log(logging.ERROR, "Fallo de conexión con el PLC: %s", exc)
+                elif fallos_iguales % 20 == 0:
+                    self._log(logging.WARNING, "Sigue sin conectar tras %d intentos: %s", fallos_iguales, exc)
                 await self._avisar_caida()
 
             if not self._running:
                 break
             self.reconexiones += 1
-            self._log(logging.INFO, "Reintentando en %.1f s...", delay)
+            self._log(logging.INFO if fallos_iguales <= 1 else logging.DEBUG, "Reintentando en %.1f s...", delay)
             await asyncio.sleep(delay)
             delay = min(delay * self._settings.reconnect_backoff_factor,
                         self._settings.reconnect_max_delay)

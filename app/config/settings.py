@@ -92,6 +92,10 @@ class Settings(BaseSettings):
     # nada más: no usa el endpoint semilla ni escanea la red. Los PLCs se
     # agregan con POST /plcs.
     autostart_plcs: bool = Field(default=False)
+    # Al arrancar, dar de alta solos los PLC del modelo de planta que tengan
+    # IP y lista de tags y aún no estén gestionados. No hace falta que estén
+    # en la red: quedan reintentando la conexión hasta que aparezcan.
+    planta_autoalta: bool = Field(default=True)
     # Endpoints fijos que se conectan solos al arrancar (requiere autostart).
     # Env: PLC_STATIC_ENDPOINTS=["opc.tcp://192.168.0.1:4840","s7://192.168.0.2:102/0/1"]
     static_endpoints: Optional[List[str]] = Field(default=None)

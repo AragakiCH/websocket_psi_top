@@ -549,6 +549,8 @@ def resumen_importacion(modelo: dict) -> dict:
 # Enlace de los PLC lógicos con TIA: docs/planta/<PLC>_planta.json
 # ====================================================================== #
 SUFIJO_PLC_TIA = "_planta.json"
+#: Súbela cuando se regeneren las listas de docs/planta y deban llegar a las instalaciones existentes.
+REVISION_PLCS = 1
 _CLAVES_PLC_TIA = ("host", "plc_id", "rack", "slot", "transporte", "dbs", "s7_tags", "enip_tags", "enip")
 
 
@@ -613,4 +615,8 @@ def aplicar_plcs_tia(modelo: dict, carpeta) -> List[str]:
             p["tags_con_direccion"] = len(esperados) - len(faltan)
             p["tags_pendientes"] = len(faltan)
         hechos.append(p["nombre"])
+    if hechos:
+        # Revisión de las listas: una instalación con un planta.json anterior
+        # las adopta al arrancar (Planta._completar_desde_inicial).
+        modelo["revision_plcs"] = max(int(modelo.get("revision_plcs") or 0), REVISION_PLCS)
     return hechos

@@ -7,7 +7,7 @@
 services:
   psitop:
     build: .
-    image: psi-top-backend:1.4.0
+    image: psi-top-backend:1.5.0
     container_name: psi_top_backend
     restart: unless-stopped
     # Variables del servicio (PLC_API_KEY, PLC_CORS_ORIGINS, etc.)

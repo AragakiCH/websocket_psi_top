@@ -45,7 +45,7 @@ from app.core.auditoria import Auditoria
 from app.core.connection_manager import ConnectionManager
 from app.core.grabador import Grabador
 from app.core.historizador import Historizador
-from app.core.planta import Planta
+from app.core.planta import Planta, alta_desde_modelo
 from app.core.plc_manager import PlcManager
 from app.db.conexion import ConexionDb, ConfigDb
 from app.db.repositorios import MaquinasRepo, PlcVrRepo, TurnosRepo, UsuariosRepo
@@ -157,6 +157,20 @@ async def lifespan(app: FastAPI):
     # Los supervisores corren en segundo plano: la API arranca aunque ningún
     # PLC esté disponible todavía.
     await plc_manager.start()
+    if settings.planta_autoalta:
+        # Los PLC del modelo de planta que tienen IP y lista de tags quedan
+        # dados de alta sin que nadie llame a la API. No hace falta que estén
+        # en la red: cada uno reintenta la conexión por su cuenta.
+        try:
+            altas = await alta_desde_modelo(planta, plc_manager, automatica=True)
+            nuevos = [a["plc"] for a in altas if a["ok"] and "ya estaba" not in a["mensaje"]]
+            sin_lista = [a["plc"] for a in altas if not a["ok"]]
+            if nuevos:
+                logger.info("Planta: %d PLC dados de alta desde el modelo: %s", len(nuevos), ", ".join(nuevos))
+            if sin_lista:
+                logger.info("Planta: sin dar de alta (falta su lista de tags): %s", ", ".join(sin_lista))
+        except Exception as exc:  # noqa: BLE001
+            logger.error("No se pudieron dar de alta los PLC del modelo de planta: %s", exc)
     await db.start()
     await historizador.start()
     await grabador.start()

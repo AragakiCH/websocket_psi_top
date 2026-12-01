@@ -723,3 +723,114 @@ def test_i1a_ficheros_preparados_planta_e2e(cliente):
         cliente.delete("/plcs/172.16.50.12")
         srv.stop()
         srv.destroy()
+
+
+# ====================================================================== #
+# Alta automática de los PLC del modelo de planta al arrancar
+# ====================================================================== #
+def test_los_plc_del_modelo_quedan_dados_de_alta_al_arrancar(tmp_path, monkeypatch):
+    """
+    Arranque de una instalación nueva, sin ningún PLC en la red: los 10
+    S7-1200 del modelo (los que tienen IP) aparecen en GET /plcs sin llamar a
+    nada, desconectados y reintentando; los S7-300 (sin IP) no. Al reiniciar
+    siguen ahí, sin duplicarse.
+    """
+    from contextlib import contextmanager
+
+    from fastapi.testclient import TestClient
+
+    from app.config import settings as settings_mod
+    from tests.conftest import API_KEY, esperar
+
+    monkeypatch.setenv("PLC_DATOS_DIR", str(tmp_path / "datos"))
+    monkeypatch.setenv("PLC_API_KEY", API_KEY)
+    monkeypatch.setenv("PLC_PLANTA_AUTOALTA", "true")
+    monkeypatch.setenv("PLC_S7_CONNECT_TIMEOUT", "0.3")
+    monkeypatch.setenv("PLC_RECONNECT_INITIAL_DELAY", "0.2")
+    monkeypatch.setenv("PLC_LOG_LEVEL", "CRITICAL")
+
+    @contextmanager
+    def servicio():
+        settings_mod.get_settings.cache_clear()
+        from app.main import app
+        with TestClient(app) as c:
+            c.headers.update({"X-API-Key": API_KEY})
+            yield c
+        settings_mod.get_settings.cache_clear()
+
+    esperadas = {"172.16.50.10", "172.16.50.12", "172.16.50.14", "172.16.50.16", "172.16.50.20", "172.16.50.22",
+                 "172.16.50.24", "172.16.50.26", "172.16.50.52", "172.16.50.58"}
+    with servicio() as c:
+        plcs = c.get("/plcs").json()["plcs"]
+        assert {p["plc_id"] for p in plcs} == esperadas                  # ni R3A-PLC ni R4A-PLC (sin IP)
+        assert all(p["transporte"] == "s7comm" and p["slot"] == 1 and not p["conectado"] for p in plcs)
+        i1a = next(p for p in plcs if p["plc_id"] == "172.16.50.12")
+        assert i1a["nombre"] == "I1A-PLC" and len(i1a["s7_tags"].splitlines()) == 413
+        # No están en la red: cada uno queda reintentando por su cuenta, con el motivo a la vista.
+        assert esperar(lambda: all(p["estado_conexion"] == "reconectando" and p["ultimo_error"] and p["reconexiones"] >= 2
+                                   for p in c.get("/plcs").json()["plcs"]), timeout=15)
+        r = c.get("/planta/resumen").json()
+        assert sum(1 for p in r["plcs"] if p["dado_de_alta"]) == 10
+        assert c.get("/planta/estado", params={"detalle": "false"}).json()["contadores"]["sin_comunicacion"] == 16
+        # Se quita uno a mano, y a otro se le dice que no vuelva solo.
+        assert c.delete("/plcs/172.16.50.12").status_code == 200
+        assert c.delete("/plcs/172.16.50.16").status_code == 200
+        assert c.put("/planta/plcs/I1B-PLC", json={"autoalta": False}).status_code == 200
+
+    with servicio() as c:   # reinicio (p. ej. reconstruir el contenedor con el mismo volumen de datos)
+        ids = [p["plc_id"] for p in c.get("/plcs").json()["plcs"]]
+        assert len(ids) == len(set(ids)) == 9                             # los 8 guardados + I1A, que vuelve
+        assert "172.16.50.12" in ids and "172.16.50.16" not in ids
+
+
+def test_planta_guardada_por_una_version_anterior_recibe_las_listas(tmp_path):
+    """
+    `datos/planta.json` de una versión anterior: los PLC tenían sus tags
+    «pendientes de offset». Al arrancar se completan con los del modelo
+    inicial, sin tocar lo que el usuario hubiera configurado.
+    """
+    import json
+    from pathlib import Path
+
+    from app.core.planta import Planta
+
+    inicial = Path(__file__).resolve().parents[1] / "app" / "config" / "planta_psi_tops.json"
+    viejo = json.loads(inicial.read_text(encoding="utf-8"))
+    viejo.pop("revision_plcs", None)
+    for p in viejo["plcs"]:
+        p["s7_tags"] = "# ESTADO_MAQUINA;DB_DATA.ESTADO_MAQUINA;<offset pendiente>;INT"
+        p["dbs"] = {}
+        p["tags_pendientes"] = 20
+    # Tal cual estaban: el I1A con la única marca que tenía dirección y el resto pendiente;
+    # el R3A con sus tres direcciones absolutas del Excel.
+    por = {p["nombre"]: p for p in viejo["plcs"]}
+    por["I1A-PLC"]["s7_tags"] = "TAG_29;%MD202;REAL\n\n# ESTADO_MAQUINA;DB_DATA.ESTADO_MAQUINA;<offset pendiente>;INT"
+    por["R3A-PLC"]["s7_tags"] = "STATIC_2;%DB6.DBW10;INT\nSTATIC_17;%DB100.DBD242;REAL\nSTATIC_3;%DB6.DBD12;REAL"
+    # Uno configurado a mano por el usuario (con su mapa de DB): no se toca.
+    propio = next(p for p in viejo["plcs"] if p["nombre"] == "I2A-PLC")
+    propio["s7_tags"], propio["dbs"] = "estado;DB23;44;INT", {"DB_DATA": 23}
+    # Y otro con una dirección que no está en las listas nuevas: tampoco.
+    por["R6A-PLC"]["s7_tags"] = "mio;DB999;0;INT"
+    datos = tmp_path / "datos"
+    datos.mkdir()
+    (datos / "planta.json").write_text(json.dumps(viejo), encoding="utf-8")
+
+    planta = Planta(datos, snapshot_fn=lambda *a, **k: {}, hosts_fn=lambda: {}, inicial=inicial)
+    planta.cargar()
+    por_nombre = {p.nombre: p for p in planta.modelo.plcs}
+    assert len(por_nombre["I1A-PLC"].s7_tags.splitlines()) == 413 and por_nombre["I1A-PLC"].dbs["DB_DATA"] == 100
+    assert len(por_nombre["R3A-PLC"].s7_tags.splitlines()) == 1037 and por_nombre["R1A-PLC"].dbs["TOT_HORAS"] == 107
+    assert por_nombre["R6A-PLC"].s7_tags == "mio;DB999;0;INT"
+    assert por_nombre["I2A-PLC"].s7_tags == "estado;DB23;44;INT" and por_nombre["I2A-PLC"].dbs == {"DB_DATA": 23}
+    guardado = json.loads((datos / "planta.json").read_text(encoding="utf-8"))
+    assert all(any(l and not l.startswith("#") for l in p["s7_tags"].splitlines()) for p in guardado["plcs"])
+    assert len(planta.plcs_para_alta()) == 10        # los que tienen IP
+    assert guardado["revision_plcs"] == planta.modelo.revision_plcs >= 1
+
+    # Es de una sola vez: lo que el usuario cambie después no se vuelve a pisar al arrancar.
+    planta.modelo.plc_logico("I1A-PLC").s7_tags = "estado;DB100;44;INT"
+    planta.modelo.plc_logico("I1A-PLC").dbs = {}
+    planta.guardar()
+    otra = Planta(datos, snapshot_fn=lambda *a, **k: {}, hosts_fn=lambda: {}, inicial=inicial)
+    otra.cargar()
+    assert otra.modelo.plc_logico("I1A-PLC").s7_tags == "estado;DB100;44;INT"

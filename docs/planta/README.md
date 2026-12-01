@@ -31,11 +31,15 @@ lista (`tags_pendientes: 0`). El modelo inicial
 
 ## Cargarlo en el backend
 
-```bash
-# instalación nueva: el modelo inicial ya lo trae todo
-curl -X POST http://SERVIDOR:8000/planta/plcs/alta -H "X-API-Key: CLAVE" -H "Content-Type: application/json" -d '{}'
+No hay que hacer nada: al arrancar, el backend da de alta solo los PLC que
+tienen IP (los diez S7-1200) y los deja buscando la conexión; aparecen en
+`GET /plcs` como `reconectando` hasta que el PLC responde. Una instalación
+que venía de una versión anterior se completa sola con estas listas.
 
-# instalación que ya tenía datos/planta.json
+```bash
+curl http://SERVIDOR:8000/plcs                 # los 10, con su estado y su último error
+curl http://SERVIDOR:8000/planta/resumen       # cada PLC lógico: dado de alta / conectado
+# solo si se regeneran las listas con el backend ya en marcha:
 python tools/plcs_tia.py cargar --url http://SERVIDOR:8000 --api-key CLAVE --alta
 ```
 

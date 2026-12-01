@@ -36,6 +36,7 @@ from app.api.deps import (
     plc_manager_de,
     repos_de,
 )
+from app.core.planta import alta_desde_modelo
 from app.core.planta_importador import importar_excel, resumen_importacion
 
 router = APIRouter(prefix="/planta", tags=["Planta (máquinas, widgets, estado)"])
@@ -114,6 +115,7 @@ class CambioPlcLogico(BaseModel):
     enip: Optional[dict] = Field(default=None, description="Opciones EtherNet/IP: modo, entrada, salida, tamaños…")
     s7_tags: Optional[str] = Field(default=None, description="Lista `nombre;DB;offset;TIPO` para el alta S7comm.")
     dbs: Optional[Dict[str, int]] = Field(default=None, description="DB simbólico → número: {\"DB_DATA\": 5}.")
+    autoalta: Optional[bool] = Field(default=None, description="Darlo de alta solo al arrancar el backend.")
     observacion: Optional[str] = None
 
 
@@ -146,29 +148,7 @@ async def cambiar_plc_logico(request: Request, nombre: str, cuerpo: CambioPlcLog
                          "`solo` limita a una lista de nombres.")
 async def alta_plcs(request: Request, solo: Optional[list] = Body(default=None, embed=True),
                     usuario: str = Depends(exigir_api_key)) -> dict:
-    planta, manager = planta_de(request), plc_manager_de(request)
-    resultados = []
-    gestionados = set(manager.list_plc_ids())
-    hosts = manager.hosts()
-    for cuerpo in planta.plcs_para_alta():
-        nombre = cuerpo["nombre"]
-        if solo and nombre not in solo:
-            continue
-        pid = cuerpo["plc_id"]
-        if pid in gestionados or cuerpo["host"] in hosts.values():
-            resultados.append({"plc": nombre, "ok": True, "mensaje": "ya estaba dado de alta", "plc_id": pid})
-            continue
-        if cuerpo["transporte"] == "s7comm" and not any(
-                l.strip() and not l.strip().startswith("#") for l in (cuerpo.get("s7_tags") or "").splitlines()):
-            resultados.append({"plc": nombre, "ok": False, "mensaje": "sin lista de tags S7comm con offsets: "
-                                                                     "complétala en PUT /planta/plcs/{nombre} (s7_tags)"})
-            continue
-        if cuerpo["transporte"] == "ethernetip" and not (cuerpo.get("enip_tags") or "").strip():
-            resultados.append({"plc": nombre, "ok": False, "mensaje": "sin lista de tags EtherNet/IP: complétala en "
-                                                                     "PUT /planta/plcs/{nombre} (enip_tags y enip)"})
-            continue
-        r = await manager.add_plc(**cuerpo)
-        resultados.append({"plc": nombre, "ok": bool(r.get("ok")), "mensaje": r.get("mensaje", ""), "plc_id": r.get("plc_id")})
+    resultados = await alta_desde_modelo(planta_de(request), plc_manager_de(request), solo=solo)
     auditar(request, "planta.alta_plcs", usuario, "", {"ok": sum(1 for r in resultados if r["ok"]), "total": len(resultados)})
     return {"items": resultados}
 

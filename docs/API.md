@@ -58,6 +58,13 @@ está activa y los intervalos configurados.
 ```
 
 ### `POST /plcs` — dar de alta
+> Los PLC del modelo de planta que tienen IP y lista de tags **se dan de alta
+> solos al arrancar** (`PLC_PLANTA_AUTOALTA`, ver `docs/PLANTA.md`): aparecen
+> en `GET /plcs` aunque no estén en la red, con `estado_conexion:
+> "reconectando"` y el motivo en `ultimo_error`, y conectan solos cuando el
+> PLC responde. `aviso` avisa de algo a revisar con el PLC ya conectado (p. ej.
+> DB que no se dejan leer). Este endpoint es para dar de alta otros PLC.
+
 | Campo | Tipo | Notas |
 |---|---|---|
 | `host` | str | IP, hostname, `opc.tcp://ip:4840` o `s7://ip:102/rack/slot` |

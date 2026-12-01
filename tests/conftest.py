@@ -19,6 +19,8 @@ def cliente(tmp_path, monkeypatch):
     monkeypatch.setenv("PLC_DATOS_DIR", str(tmp_path / "datos"))
     monkeypatch.setenv("PLC_API_KEY", API_KEY)
     monkeypatch.setenv("PLC_AUTOSTART_PLCS", "false")
+    # Los PLC del modelo de planta no se dan de alta solos en las pruebas (son IP reales de planta).
+    monkeypatch.setenv("PLC_PLANTA_AUTOALTA", "false")
     monkeypatch.setenv("PLC_HEALTHCHECK_INTERVAL", "0.2")
     monkeypatch.setenv("PLC_RECONNECT_INITIAL_DELAY", "0.2")
     monkeypatch.setenv("PLC_LOG_LEVEL", "WARNING")

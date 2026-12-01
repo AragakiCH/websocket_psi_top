@@ -115,26 +115,31 @@ tipos) o campo a campo con `PUT /planta/plcs/{nombre}`.
 
 Las listas de tags y los mapas `dbs` de todos los PLC lógicos salen de los
 PDF que imprime TIA con sus DB (`tools/plcs_tia.py generar`) y están en
-`docs/planta/<PLC>_planta.json` (ver `docs/planta/README.md`). El **modelo
-inicial ya los trae**: en una instalación nueva basta con
+`docs/planta/<PLC>_planta.json` (ver `docs/planta/README.md`). El modelo
+inicial ya los trae.
 
-```bash
-curl -X POST http://SERVIDOR:8000/planta/plcs/alta -H "X-API-Key: CLAVE" -H "Content-Type: application/json" -d '{}'
-curl http://SERVIDOR:8000/planta/estado?detalle=false     # EN MARCHA / DETENIDA, turno, velocidades…
-```
+**No hay que dar de alta nada.** Al arrancar, el backend da de alta por su
+cuenta los PLC del modelo que tienen IP y lista de tags (los diez S7-1200) y
+aparecen en `GET /plcs`. No hace falta que estén en la red: cada uno queda
+en `estado_conexion: "reconectando"`, con el motivo en `ultimo_error`, y
+vuelve a intentarlo solo (cada 2 s al principio, luego cada 30 s) hasta que
+el PLC responde; entonces conecta y empieza a publicar. Quedan guardados en
+`datos/plcs.json`, así que sobreviven a reinicios y a reconstruir la imagen.
 
-En una instalación que ya tenía su `datos/planta.json` (el modelo inicial no
-se vuelve a leer), se cargan con la herramienta, desde cualquier PC con el
-proyecto y su venv:
-
-```bash
-python tools/plcs_tia.py cargar --url http://SERVIDOR:8000 --api-key CLAVE --alta
-python tools/plcs_tia.py cargar --url http://SERVIDOR:8000 --api-key CLAVE --solo I1A-PLC,I2A-PLC --alta
-```
-
-(hace `PUT /planta/plcs/<PLC>` con cada fichero y, con `--alta`,
-`POST /planta/plcs/alta`; a un PLC que ya estaba dado de alta le actualiza
-la lista de tags).
+* Los PLC sin `host` (los S7-300 por PROFIBUS) no se dan de alta hasta que
+  se les ponga: `PUT /planta/plcs/R3A-PLC {"host": "…"}` y
+  `POST /planta/plcs/alta`.
+* Un PLC quitado con `DELETE /plcs/{id}` vuelve en el siguiente arranque
+  (el modelo dice que existe). Para que no vuelva:
+  `PUT /planta/plcs/<PLC> {"autoalta": false}`. Para desactivar todo el
+  mecanismo: `PLC_PLANTA_AUTOALTA=false`.
+* Una instalación que ya tenía su `datos/planta.json` de una versión anterior
+  (con los tags «pendientes de offset») se completa sola al arrancar con las
+  listas del modelo inicial; lo que se hubiera configurado a mano no se toca.
+* Para cambiar las listas de un backend en marcha (p. ej. tras regenerarlas
+  desde nuevos PDF): `python tools/plcs_tia.py cargar --url http://SERVIDOR:8000 --api-key CLAVE --alta`
+  (hace `PUT /planta/plcs/<PLC>` con cada fichero y actualiza la lista de los
+  PLC ya dados de alta).
 
 Con `dbs`, `DB_DATA.ESTADO_MAQUINA` del modelo casa con el `DB100.ESTADO_MAQUINA`
 que publica el driver, y `DB_TOT_TURNO2.PORCENTAJE_ON` con `DB102.PORCENTAJE_ON`.

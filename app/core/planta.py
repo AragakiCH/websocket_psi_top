@@ -189,7 +189,18 @@ class PlcLogico(BaseModel):
     dbs: Dict[str, int] = Field(default_factory=dict,
                                 description="Nombre simbólico del DB → número (DB_DATA: 5). Permite casar los tags del "
                                             "Excel con los DBn.nombre del driver S7comm cuando un nombre se repite en varios DB.")
+    autoalta: bool = Field(default=True, description="Darlo de alta solo al arrancar el backend (si tiene host y "
+                                                     "lista de tags). False = solo a mano.")
     observacion: str = ""
+
+    def tiene_lista(self) -> bool:
+        """¿Tiene lo necesario para leer? S7comm: alguna línea de tag con dirección; EtherNet/IP: sus tags."""
+        transporte = self.transporte or "s7comm"
+        if transporte == "s7comm":
+            return any(l.strip() and not l.strip().startswith("#") for l in (self.s7_tags or "").splitlines())
+        if transporte == "ethernetip":
+            return bool((self.enip_tags or "").strip())
+        return True
 
     def id_backend(self) -> str:
         """
@@ -231,6 +242,8 @@ class VistaPlanta(BaseModel):
 class ModeloPlanta(BaseModel):
     model_config = ConfigDict(extra="allow")
     version: int = VERSION_MODELO
+    revision_plcs: int = Field(default=0, description="Revisión de las listas de tags de los PLC (las de TIA) que ya "
+                                                      "lleva este modelo. La sube el modelo inicial; ver Planta.cargar.")
     nombre: str = "Planta"
     origen: str = ""
     parametros: Parametros = Field(default_factory=Parametros)
@@ -379,10 +392,71 @@ class Planta:
                 logger.info("Planta: modelo inicial cargado de %s (%d máquinas).", self._inicial, len(self.modelo.maquinas))
             except Exception as exc:  # noqa: BLE001
                 logger.error("No se pudo cargar el modelo inicial de planta %s: %s", self._inicial, exc)
+        self._completar_desde_inicial()
         memoria = leer_json_tolerante(self.ruta_memoria, {})
         if isinstance(memoria, dict):
             self._estado_previo = dict(memoria.get("estado", {}))
             self._estado_desde = dict(memoria.get("estado_desde", {}))
+
+    def _completar_desde_inicial(self) -> None:
+        """
+        Un `datos/planta.json` guardado por una versión anterior no trae la
+        lista de tags de cada PLC: entonces solo llevaba lo que ya tenía
+        dirección en el Excel (a veces nada) y el resto «pendiente de offset».
+        Si el modelo inicial trae una revisión más nueva de esas listas, se
+        les pone a los PLC que siguen con la lista preliminar; lo que el
+        usuario haya configurado no se toca. Se hace una vez por revisión.
+        """
+        if not self._inicial or not Path(self._inicial).is_file() or str(self.cargado_de) == str(self._inicial):
+            return
+        try:
+            inicial = ModeloPlanta.model_validate(leer_json_tolerante(Path(self._inicial), {}))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("No se pudo leer el modelo inicial %s para completar los PLC: %s", self._inicial, exc)
+            return
+        if self.modelo.revision_plcs >= inicial.revision_plcs:
+            return
+        de_fabrica = {p.nombre: p for p in inicial.plcs}
+        completados = []
+        for p in self.modelo.plcs:
+            q = de_fabrica.get(p.nombre)
+            if q is None or not q.tiene_lista() or (p.transporte or "s7comm") != (q.transporte or "s7comm"):
+                continue
+            if not self._lista_preliminar(p, q):
+                continue
+            p.s7_tags, p.enip_tags = q.s7_tags, q.enip_tags
+            if not p.dbs:
+                p.dbs = dict(q.dbs)
+            if not p.enip:
+                p.enip = dict(q.enip or {})
+            for extra in ("tags_con_direccion", "tags_pendientes"):
+                if hasattr(q, extra):
+                    setattr(p, extra, getattr(q, extra))
+            completados.append(p.nombre)
+        self.modelo.revision_plcs = inicial.revision_plcs
+        self.guardar()
+        if completados:
+            logger.info("Planta: lista de tags completada desde el modelo inicial para %s.", ", ".join(completados))
+
+    @staticmethod
+    def _lista_preliminar(p: PlcLogico, q: PlcLogico) -> bool:
+        """
+        ¿La lista de `p` es todavía la preliminar que generó la importación del
+        Excel y no una que haya puesto el usuario? Lo es si no tiene ninguna
+        línea útil, si aún lleva líneas «<offset pendiente>», o si —sin mapa
+        `dbs`— todas sus direcciones están ya en la lista nueva `q`.
+        """
+        if not p.tiene_lista() or "<offset pendiente>" in (p.s7_tags or ""):
+            return True
+        if p.dbs or (p.transporte or "s7comm") != "s7comm":
+            return False
+        try:
+            from app.drivers.s7comm_driver import parsear_tags
+            mias = {(t.area, t.db, t.offset, t.bit) for t in parsear_tags(p.s7_tags)}
+            nuevas = {(t.area, t.db, t.offset, t.bit) for t in parsear_tags(q.s7_tags)}
+        except ValueError:
+            return False
+        return mias < nuevas
 
     def guardar(self) -> None:
         with self._lock:
@@ -1024,3 +1098,47 @@ class Planta:
                 cuerpo.update({"enip_tags": p.enip_tags, "enip": dict(p.enip or {})})
             salida.append(cuerpo)
         return salida
+
+
+# ====================================================================== #
+# Alta en el backend de los PLC del modelo
+# ====================================================================== #
+async def alta_desde_modelo(planta: "Planta", manager: Any, solo: Optional[list] = None,
+                            automatica: bool = False) -> List[dict]:
+    """
+    Da de alta en el PlcManager los PLC lógicos del modelo que tengan `host`
+    y lista de tags y aún no estén gestionados. No hace falta que el PLC
+    esté en la red: queda dado de alta y reintentando la conexión.
+
+    `solo` limita a unos nombres. `automatica` (arranque del servicio) respeta
+    el `autoalta: false` de cada PLC lógico. Devuelve un resultado por PLC:
+    {plc, ok, mensaje, plc_id}.
+    """
+    resultados: List[dict] = []
+    gestionados = set(manager.list_plc_ids())
+    hosts = manager.hosts()
+    logicos = {p.nombre: p for p in planta.modelo.plcs}
+    for cuerpo in planta.plcs_para_alta():
+        nombre = cuerpo["nombre"]
+        logico = logicos[nombre]
+        if solo and nombre not in solo:
+            continue
+        if automatica and not logico.autoalta:
+            continue
+        pid = cuerpo["plc_id"]
+        if pid in gestionados or cuerpo["host"] in hosts.values():
+            resultados.append({"plc": nombre, "ok": True, "mensaje": "ya estaba dado de alta", "plc_id": pid})
+            continue
+        if not logico.tiene_lista():
+            falta = ("sin lista de tags EtherNet/IP: complétala en PUT /planta/plcs/{nombre} (enip_tags y enip)"
+                     if cuerpo["transporte"] == "ethernetip" else
+                     "sin lista de tags S7comm con offsets: complétala en PUT /planta/plcs/{nombre} (s7_tags)")
+            resultados.append({"plc": nombre, "ok": False, "mensaje": falta})
+            continue
+        r = await manager.add_plc(**cuerpo)
+        resultados.append({"plc": nombre, "ok": bool(r.get("ok")), "mensaje": r.get("mensaje", ""),
+                           "plc_id": r.get("plc_id")})
+        if r.get("ok"):
+            gestionados.add(r.get("plc_id"))
+            hosts = manager.hosts()
+    return resultados

@@ -52,6 +52,7 @@ import re
 import struct
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -541,6 +542,9 @@ async def sondear_dbs(host: str, rack: int = 0, slot: int = 1,
 #: Cada cuánto se vuelve a intentar un DB que el PLC no dejó leer.
 REINTENTO_BLOQUE_S = 30.0
 
+#: Hilos para las llamadas bloqueantes de snap7 (como mucho una a la vez por PLC).
+_HILOS_S7 = ThreadPoolExecutor(max_workers=64, thread_name_prefix="s7comm")
+
 
 def _nombre_bloque(clave: Tuple[str, int]) -> str:
     """('DB', 11) -> 'DB11' · ('M', 0) -> 'M'."""
@@ -639,13 +643,18 @@ class S7CommDriver(PlcDriver):
                 parsear_tsap(getattr(self._settings, "s7_tsap_remoto", "") or ""))
 
     async def _en_hilo(self, fn, *args):
-        """Ejecuta una llamada bloqueante de snap7 en el executor, serializada."""
+        """
+        Ejecuta una llamada bloqueante de snap7 en un hilo, serializada por
+        PLC. Usa un grupo de hilos PROPIO: con varios PLC apagados, sus
+        intentos de conexión (que bloquean hasta el timeout) no le quitan
+        hilos a la base de datos ni al resto del servicio.
+        """
         bucle = asyncio.get_running_loop()
 
         def con_lock():
             with self._lock:
                 return fn(*args)
-        return await bucle.run_in_executor(None, con_lock)
+        return await bucle.run_in_executor(_HILOS_S7, con_lock)
 
     # ================================================================== #
     # Conexión

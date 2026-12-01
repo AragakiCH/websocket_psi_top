@@ -189,6 +189,7 @@ Todo por variables de entorno o `.env` con prefijo `PLC_`
 | `PLC_EXPORT_DIR` | `<datos>/exportaciones` | Dónde se dejan los .xlsx (en el NAS, un share) |
 | `PLC_CORS_ORIGINS` | `*` | Orígenes web permitidos: `*` (cualquiera, responde con el origen concreto, así valen también peticiones con credenciales), lista separada por comas o JSON |
 | `PLC_PLANTA_INICIAL` | `app/config/planta_psi_tops.json` | Modelo de planta que se carga si aún no existe `datos/planta.json` (vacío = sin planta) |
+| `PLC_PLANTA_AUTOALTA` | `true` | Al arrancar, dar de alta solos los PLC del modelo de planta que tengan IP y lista de tags; quedan reintentando la conexión hasta que el PLC aparezca |
 
 ---
 
