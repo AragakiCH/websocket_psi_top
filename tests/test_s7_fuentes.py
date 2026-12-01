@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Cálculo de offsets a partir de las fuentes de TIA Portal (drivers/s7_fuentes.py)."""
+import re
 from pathlib import Path
 
 import pytest
@@ -277,3 +278,87 @@ def test_pdf_real_de_tia_del_i1a():
     lineas = {t.linea(b.numero) for b in bloques for t in b.tags}
     assert {"ESTADO_MAQUINA;DB100;44;INT", "PORCENTAJE_ON;DB101;88;REAL", "PORCENTAJE_ON;DB103;88;REAL",
             "HOROMETRO_ON;DB107;24;REAL", "PRODUCCION_TURNO1;DB11;0;DINT", "TURNO1_ACT;DB100;42.3;BOOL"} <= lineas
+
+
+# Un S7-300 (DB de acceso estándar): la impresión trae la columna Offset con
+# las direcciones reales, Struct anidados, un Array de dos dimensiones y tipos
+# partidos en dos líneas de las formas más raras.
+IMPRESION_300 = """
+DB100 [DB100]
+DB100 Properties
+General
+Name            DB100                Number            100          Type              DB                        Language       DB
+
+Name                     Data type       Offset    Start value            Retain    Accessi‐   Writ‐ Visible in Setpoint Supervi‐   Comment
+                                                                                    ble from   able HMI engi‐            sion
+   Static
+       Static_0          Struct          0.0                              True      True       True True      False
+          Static_0       Real            0.0       0.0                    True      True       True True      False
+          Static_7       Bool            4.0       TRUE                   True      True       True True      False
+          Static_8       Bool            4.1       FALSE                  True      True       True True      False
+       Static_1          Struct          6.0                              True      True       True True      False
+          Static_0       Real            6.0       160.0                  True      True       True True      False
+ Totally Integrated
+ Automation Portal
+
+Name                  Data type   Offset   Start value   Retain   Accessi‐   Writ‐ Visible in Setpoint Supervi‐   Comment
+          Static_7    Bool        10.0     TRUE          True     True       True True      False
+       Static_2       Int         12.0     0             True     True       True True      False
+       Static_3       Date_And_Tim 14.0    DT#2023-06-19-18:29:56. True      True       True True      False
+                      e                    539
+       Static_4       Array[0..2] of 22.0                True     True       True True      False
+                      Byte
+          Static_4[0] Byte        22.0     16#00         True     True       True True      False
+          Static_4[1] Byte        23.0     16#00         True     True       True True      False
+          Static_4[2] Byte        24.0     16#00         True     True       True True      False
+       Static_5       Array[1..2,        26.0            True     True       True True      False
+                      1..2] of Int
+          Static_5[1,1]  Int      26.0     0             True     True       True True      False
+          Static_5[1,2]  Int      28.0     0             True     True       True True      False
+          Static_5[2,1]  Int      30.0     0             True     True       True True      False
+          Static_5[2,2]  Int      32.0     0             True     True       True True      False
+       HOROMETRO TOTAL   Real     34.0     0.0           True     True       True True      False
+"""
+
+
+def test_impresion_s7_300_con_offsets_struct_y_tipos_partidos():
+    from app.drivers.s7comm_driver import parsear_tags
+    bloques, avisos = parsear_fuentes([("r3a.pdf", IMPRESION_300)])
+    assert not avisos and len(bloques) == 1
+    b = bloques[0]
+    lineas = [t.linea(b.numero) for t in b.tags]
+    assert lineas == [
+        # Cada Struct se cierra donde acaba su sangría, aunque lo corte un salto de página.
+        "Static_0.Static_0;DB100;0;REAL", "Static_0.Static_7;DB100;4.0;BOOL", "Static_0.Static_8;DB100;4.1;BOOL",
+        "Static_1.Static_0;DB100;6;REAL", "Static_1.Static_7;DB100;10.0;BOOL",
+        "Static_2;DB100;12;INT",
+        # (Static_3 es un Date_And_Time: 8 bytes que no se publican)
+        "Static_4[0];DB100;22;BYTE", "Static_4[1];DB100;23;BYTE", "Static_4[2];DB100;24;BYTE",
+        "Static_5[1,1];DB100;26;INT", "Static_5[1,2];DB100;28;INT",
+        "Static_5[2,1];DB100;30;INT", "Static_5[2,2];DB100;32;INT",
+        "HOROMETRO TOTAL;DB100;34;REAL"]
+    assert b.tamano == 38
+    assert not any("OPTIMIZADO" in a or "miembros suyos" in a for a in b.avisos)
+    assert any("DATE_AND_TIME" in a for a in b.avisos)
+    # La lista entera es válida para el driver (nombres con espacio y con coma entre corchetes).
+    tags = parsear_tags("\n".join(lineas))
+    assert tags[-1].nombre == "HOROMETRO TOTAL" and tags[9].nombre == "Static_5[1,1]"
+
+    # Los offsets que calcula el motor coinciden con los que imprime TIA: se
+    # quita la columna Offset y tiene que salir exactamente lo mismo.
+    sin = "\n".join(re.sub(r"(?<=\S)\s+\d+\.\d(?=\s|$)", "    ", l, count=1) if "Offset" not in l else l.replace("Offset", "      ")
+                    for l in IMPRESION_300.splitlines())
+    calculado = parsear_fuentes([("r3a.pdf", sin)])[0][0]
+    assert [t.linea(100) for t in calculado.tags] == lineas and calculado.tamano == 38
+
+
+def test_tabla_pegada_con_niveles_cierra_el_struct():
+    # Al copiar del editor, TIA deja una celda vacía más por cada nivel de anidamiento.
+    tabla = ("Static\t\t\t\n"
+             "\tcabecera\tStruct\t\tFalse\n"
+             "\t\tid\tInt\t0\tFalse\n"
+             "\t\tok\tBool\tfalse\tFalse\n"
+             "\ttotal\tDInt\t0\tFalse\n")
+    b = parsear_fuentes([("DB3", tabla)])[0][0]
+    assert [t.linea(3) for t in b.tags] == ["cabecera.id;DB3;0;INT", "cabecera.ok;DB3;2.0;BOOL", "total;DB3;4;DINT"]
+    assert not any("miembros suyos" in a for a in b.avisos)

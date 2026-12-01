@@ -543,3 +543,74 @@ def resumen_importacion(modelo: dict) -> dict:
             "variables": sum(len(m.get("variables", [])) for m in maqs),
             "indicadores": len(modelo.get("vista_planta", {}).get("indicadores", [])),
             "tarjetas": len(modelo.get("vista_planta", {}).get("tarjetas", {}))}
+
+
+# ====================================================================== #
+# Enlace de los PLC lógicos con TIA: docs/planta/<PLC>_planta.json
+# ====================================================================== #
+SUFIJO_PLC_TIA = "_planta.json"
+_CLAVES_PLC_TIA = ("host", "plc_id", "rack", "slot", "transporte", "dbs", "s7_tags", "enip_tags", "enip")
+
+
+def leer_plcs_tia(carpeta) -> Dict[str, dict]:
+    """{nombre del PLC lógico: cuerpo} de cada `<PLC>_planta.json` de la carpeta."""
+    import json
+    from pathlib import Path
+
+    salida: Dict[str, dict] = {}
+    carpeta = Path(carpeta)
+    if not carpeta.is_dir():
+        return salida
+    for f in sorted(carpeta.glob("*" + SUFIJO_PLC_TIA)):
+        try:
+            cuerpo = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(cuerpo, dict):
+            salida[f.name[:-len(SUFIJO_PLC_TIA)]] = cuerpo
+    return salida
+
+
+def tags_del_modelo(modelo: dict, plc: str) -> List[str]:
+    """Tags (nombre de TIA) que las máquinas del modelo esperan de un PLC lógico."""
+    vistos: List[str] = []
+    for maq in modelo.get("maquinas", []):
+        for v in maq.get("variables", []):
+            if v.get("plc") == plc and v.get("tag") and v["tag"] not in vistos:
+                vistos.append(v["tag"])
+    return vistos
+
+
+def sin_resolver(modelo: dict, plc: str, s7_tags: str, dbs: Optional[Dict[str, int]] = None) -> List[str]:
+    """Tags del modelo que NO casan con ninguna línea de `s7_tags` (con el mapa `dbs`)."""
+    from app.core.planta import _IndiceTags
+    from app.drivers.s7comm_driver import parsear_tags
+
+    entradas = {f"{t.bloque}.{t.nombre}": {"tag": f"{t.bloque}.{t.nombre}"} for t in parsear_tags(s7_tags or "")}
+    indice = _IndiceTags(entradas, dbs or {})
+    return [t for t in tags_del_modelo(modelo, plc) if indice.buscar(t)[0] is None]
+
+
+def aplicar_plcs_tia(modelo: dict, carpeta) -> List[str]:
+    """
+    Vuelca en `modelo["plcs"]` lo que dicen los `<PLC>_planta.json` de la
+    carpeta (lista `s7_tags` completa, mapa `dbs`, transporte, rack/slot…) y
+    recalcula cuántos tags del modelo quedan con dirección y cuántos
+    pendientes. Devuelve los nombres de los PLC actualizados.
+    """
+    cuerpos = leer_plcs_tia(carpeta)
+    hechos: List[str] = []
+    for p in modelo.get("plcs", []):
+        cuerpo = cuerpos.get(p.get("nombre", ""))
+        if not cuerpo:
+            continue
+        for k in _CLAVES_PLC_TIA:
+            if k in cuerpo and cuerpo[k] not in (None, ""):
+                p[k] = cuerpo[k]
+        if p.get("transporte", "s7comm") == "s7comm":
+            esperados = tags_del_modelo(modelo, p["nombre"])
+            faltan = sin_resolver(modelo, p["nombre"], p.get("s7_tags", ""), p.get("dbs"))
+            p["tags_con_direccion"] = len(esperados) - len(faltan)
+            p["tags_pendientes"] = len(faltan)
+        hechos.append(p["nombre"])
+    return hechos

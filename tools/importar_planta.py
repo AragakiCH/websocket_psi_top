@@ -23,7 +23,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 
 from app.core.planta import ModeloPlanta, Planta  # noqa: E402
-from app.core.planta_importador import importar_excel, resumen_importacion  # noqa: E402
+from app.core.planta_importador import aplicar_plcs_tia, importar_excel, resumen_importacion  # noqa: E402
 
 
 def main(argv: list) -> int:
@@ -33,6 +33,8 @@ def main(argv: list) -> int:
     origen = Path(argv[1])
     destino = Path(argv[2]) if len(argv) > 2 else RAIZ / "datos" / "planta.json"
     modelo = importar_excel(origen, origen.name)
+    # Los tags y el mapa de DB de cada PLC, sacados de TIA (tools/plcs_tia.py generar).
+    enlazados = aplicar_plcs_tia(modelo, RAIZ / "docs" / "planta")
     Planta._validar_coherencia(ModeloPlanta.model_validate(modelo))
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps(modelo, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -41,6 +43,8 @@ def main(argv: list) -> int:
     print(f"  máquinas: {r['maquinas']} ({r['con_origen']} con PLC) · PLCs: {r['plcs']} · líneas: {r['lineas']}")
     print(f"  campos: {r['campos']} {r['campos_por_tipo']}")
     print(f"  variables: {r['variables']} · indicadores: {r['indicadores']} · tarjetas: {r['tarjetas']}")
+    if enlazados:
+        print(f"  PLC con sus tags de TIA (docs/planta/*_planta.json): {', '.join(enlazados)}")
     return 0
 
 

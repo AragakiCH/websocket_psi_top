@@ -161,6 +161,7 @@ app/
     deps.py                 Inyección de dependencias y clave de API
 tests/                      pytest: conversión, S7comm, fuentes TIA y API de punta a punta (driver falso)
 tools/                      simulador_opcua.py · simulador_s7.py · simulador_enip.py · cliente_ws.py · importar_planta.py
+                            plcs_tia.py (PDF de TIA → tags de cada PLC → modelo de planta / backend)
 scripts/                    setup / run / test para Windows y Linux
 docs/                       ARQUITECTURA · API · OPCUA · S7COMM · ESCRITURA · EXTENDER · PLANTA (+ planta/: Excel de equivalencias e inventario)
 ```

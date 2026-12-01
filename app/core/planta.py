@@ -192,7 +192,17 @@ class PlcLogico(BaseModel):
     observacion: str = ""
 
     def id_backend(self) -> str:
-        return (self.plc_id or self.host or "").strip()
+        """
+        Id con el que este PLC está (o estará) dado de alta en el backend: el
+        `plc_id` si se indicó; si no, la IP. Cuando el `host` no es una IP
+        pelada sino una dirección completa (`s7://10.0.0.5:1102/0/2`: puerto
+        propio, pasarela…) se usa el nombre del PLC lógico, que es único y
+        legible; varias pasarelas pueden compartir IP.
+        """
+        if (self.plc_id or "").strip():
+            return self.plc_id.strip()
+        host = (self.host or "").strip()
+        return self.nombre if "://" in host else host
 
 
 class Linea(BaseModel):
@@ -459,7 +469,7 @@ class Planta:
     @staticmethod
     def _resolver_plc_id(p: PlcLogico, plcs_backend: Dict[str, dict], hosts: Dict[str, str]) -> str:
         """plc_id real en el backend para un PLC lógico (por id, o por host), '' si no está dado de alta."""
-        candidatos = [p.plc_id, p.host]
+        candidatos = [p.plc_id, p.id_backend(), p.host]
         for c in candidatos:
             if c and c in plcs_backend:
                 return c
@@ -1007,7 +1017,7 @@ class Planta:
             if not p.host:
                 continue
             cuerpo = {"host": p.host, "transporte": p.transporte or "s7comm", "nombre": p.nombre,
-                      "plc_id": p.plc_id or p.host}
+                      "plc_id": p.id_backend()}
             if (p.transporte or "s7comm") == "s7comm":
                 cuerpo.update({"rack": p.rack, "slot": p.slot or (2 if "300" in p.modelo else 1), "s7_tags": p.s7_tags})
             elif p.transporte == "ethernetip":

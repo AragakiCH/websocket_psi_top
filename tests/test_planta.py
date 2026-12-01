@@ -232,3 +232,76 @@ def test_reemplazar_valida(planta):
     datos["maquinas"][0]["grupos"][0]["campos"][0]["tipo"] = "raro"
     with pytest.raises(ValueError):
         p.reemplazar(datos)
+
+
+# ---------------------------------------------------------------------- #
+# Los PLC del modelo inicial con sus tags de TIA (docs/planta/*_planta.json)
+# ---------------------------------------------------------------------- #
+def test_modelo_inicial_trae_los_tags_de_cada_plc():
+    import json
+    from pathlib import Path
+
+    from app.core.planta_importador import (
+        aplicar_plcs_tia,
+        leer_plcs_tia,
+        sin_resolver,
+        tags_del_modelo,
+    )
+    from app.drivers.s7comm_driver import parsear_tags
+
+    raiz = Path(__file__).resolve().parents[1]
+    modelo = json.loads((raiz / "app" / "config" / "planta_psi_tops.json").read_text(encoding="utf-8"))
+    carpeta = raiz / "docs" / "planta"
+    ficheros = leer_plcs_tia(carpeta)
+    assert set(ficheros) == {p["nombre"] for p in modelo["plcs"]} and len(ficheros) == 12
+    for p in modelo["plcs"]:
+        tags = parsear_tags(p["s7_tags"])                       # la lista entera es válida…
+        assert len(tags) > 300 and p["dbs"], p["nombre"]
+        assert tags_del_modelo(modelo, p["nombre"])              # …las máquinas esperan algo de él…
+        assert sin_resolver(modelo, p["nombre"], p["s7_tags"], p["dbs"]) == [], p["nombre"]   # …y todo casa
+        assert p["tags_pendientes"] == 0
+        assert p["s7_tags"] == ficheros[p["nombre"]]["s7_tags"] and p["dbs"] == ficheros[p["nombre"]]["dbs"]
+    # Los S7-1200 llevan su IP; los dos S7-300 por PROFIBUS, aún no (slot 2).
+    sin_ip = sorted(p["nombre"] for p in modelo["plcs"] if not p["host"])
+    assert sin_ip == ["R3A-PLC", "R4A-PLC"] and all(p["slot"] == 2 for p in modelo["plcs"] if not p["host"])
+    # Volver a aplicar los ficheros no cambia nada (el modelo inicial está al día).
+    copia = json.loads(json.dumps(modelo))
+    assert len(aplicar_plcs_tia(copia, carpeta)) == 12 and copia == modelo
+
+
+def test_id_backend_de_un_plc_logico():
+    from app.core.planta import PlcLogico
+    assert PlcLogico(nombre="I1A-PLC", host="172.16.50.12").id_backend() == "172.16.50.12"
+    assert PlcLogico(nombre="I1A-PLC", host="172.16.50.12", plc_id="linea1").id_backend() == "linea1"
+    # Dirección completa (puerto propio, pasarela): el id es el nombre del PLC lógico, no la URL.
+    assert PlcLogico(nombre="R3A-PLC", host="s7://10.0.0.5:1102/0/2").id_backend() == "R3A-PLC"
+    assert PlcLogico(nombre="R3A-PLC").id_backend() == ""
+
+
+def test_herramienta_plcs_tia_generar(tmp_path):
+    import importlib.util
+    import json
+    import shutil
+    from pathlib import Path
+
+    pytest.importorskip("pypdf")
+    raiz = Path(__file__).resolve().parents[1]
+    pdf = raiz / "docs" / "planta" / "I1A-PLC_DBs_TIA.pdf"
+    if not pdf.exists():
+        pytest.skip("sin el PDF de ejemplo")
+    spec = importlib.util.spec_from_file_location("plcs_tia", raiz / "tools" / "plcs_tia.py")
+    herramienta = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(herramienta)
+    origen = tmp_path / "pdfs"
+    origen.mkdir()
+    shutil.copy(pdf, origen / "I1A-PLC_172.16.50.12.pdf")
+    modelo = json.loads((raiz / "app" / "config" / "planta_psi_tops.json").read_text(encoding="utf-8"))
+    assert herramienta.generar(origen, tmp_path / "salida", modelo) == 0
+    nuevo = json.loads((tmp_path / "salida" / "I1A-PLC_planta.json").read_text(encoding="utf-8"))
+    guardado = json.loads((raiz / "docs" / "planta" / "I1A-PLC_planta.json").read_text(encoding="utf-8"))
+    assert nuevo["host"] == "172.16.50.12" and nuevo["slot"] == 1
+    assert nuevo["s7_tags"] == guardado["s7_tags"] and nuevo["dbs"] == guardado["dbs"]
+    alta = json.loads((tmp_path / "salida" / "I1A-PLC_alta_s7comm.json").read_text(encoding="utf-8"))
+    assert alta["host"] == "172.16.50.12" and alta["nombre"] == "I1A-PLC" and alta["transporte"] == "s7comm"
+    assert herramienta._nombre_plc(Path("R3A-PLC [CPU 313C-2 DP].pdf")) == "R3A-PLC"
+    assert herramienta._nombre_plc(Path("REGISTRADORES_TOPS [CPU 313C-2 DP].pdf")) == "REGISTRADORES_TOPS"

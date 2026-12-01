@@ -207,6 +207,8 @@ class SubscriptionHandler:
             "modo_lectura": getattr(self._driver, "modo_lectura", "subscription"),
             "modelo": getattr(self._driver, "modelo", "") or "",
             "ultimo_error": self.ultimo_error,
+            # Conectado, pero con algo que revisar (S7comm: DB que el PLC no deja leer).
+            "aviso": getattr(self._driver, "aviso", "") or "",
             "reconexiones": self.reconexiones,
             "mensajes_emitidos": self.mensajes_emitidos,
             "sin_actividad_s": self.segundos_sin_actividad(),

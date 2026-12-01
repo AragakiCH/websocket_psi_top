@@ -618,8 +618,11 @@ def test_planta_api(cliente, tmp_path):
     assert cliente.put("/planta", json=malo).status_code == 400
     assert cliente.put("/planta", json=modelo, headers={"X-API-Key": "mala"}).status_code == 401
 
-    # Alta masiva: solo los PLC con lista de tags con offsets; el resto se informa.
-    r = cliente.post("/planta/plcs/alta", json={}).json()["items"]
+    # Alta desde el modelo: solo los PLC con lista de tags con offsets; el resto se informa.
+    # (El modelo inicial ya trae la lista de cada PLC; a R1A-PLC se le deja solo lo pendiente.)
+    assert cliente.put("/planta/plcs/R1A-PLC", json={"s7_tags": "# ESTADO_MAQUINA;DB_DATA.ESTADO_MAQUINA;<offset pendiente>;INT"}).status_code == 200
+    r = cliente.post("/planta/plcs/alta", json={"solo": ["I1A-PLC", "R1A-PLC"]}).json()["items"]
+    assert [x["plc"] for x in r] == ["I1A-PLC", "R1A-PLC"]
     assert any(x["plc"] == "I1A-PLC" and x["ok"] and "ya estaba" in x["mensaje"] for x in r)
     assert any(x["plc"] == "R1A-PLC" and not x["ok"] and "sin lista de tags" in x["mensaje"] for x in r)
 

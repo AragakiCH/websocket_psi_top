@@ -98,16 +98,29 @@ TIPO_IEC = {
 }
 
 # nombre;DB1;0;REAL   nombre;DB1;4.0;BOOL   nombre;1;6;STRING[20]
+# Nombre del tag: cualquier cosa sin `;` ni `,`. TIA admite espacios en medio
+# ("HOROMETRO TOTAL") y los índices de un Array de dos dimensiones llevan coma
+# ("MATRIZ[1,2]"): esa coma se protege antes de partir la línea (_COMA).
+_NOMBRE = r"[^;,\s](?:[^;,]*[^;,\s])?"
+_COMA = "\x1f"
+_RE_CORCHETES = re.compile(r"\[[^\]\n;]*\]")
+
+
+def _proteger_comas(linea: str) -> str:
+    """Las comas dentro de [..] no separan campos: son índices (X[1,2])."""
+    return _RE_CORCHETES.sub(lambda m: m.group(0).replace(",", _COMA), linea)
+
+
 _RE_LINEA = re.compile(
-    r"^\s*([^;,\s]+)\s*[;,]\s*%?(DB\s*)?(\d+)(?:\.DB[XBWD])?\s*[;,]?\s*(\d+)(?:\.(\d))?"
+    r"^\s*(" + _NOMBRE + r")\s*[;,]\s*%?(DB\s*)?(\d+)(?:\.DB[XBWD])?\s*[;,]?\s*(\d+)(?:\.(\d))?"
     r"\s*[;,]\s*([A-Za-z_]+)(?:\[(\d+)\])?\s*$", re.I)
 # nombre;DB1.DBD10;DINT   nombre;%DB6.DBW10;INT   nombre;DB1.DBX4.0;BOOL
 _RE_ABS = re.compile(
-    r"^\s*([^;,\s]+)\s*[;,]\s*%?DB\s*(\d+)\.DB([XBWD])\s*(\d+)(?:\.(\d))?"
+    r"^\s*(" + _NOMBRE + r")\s*[;,]\s*%?DB\s*(\d+)\.DB([XBWD])\s*(\d+)(?:\.(\d))?"
     r"\s*[;,]\s*([A-Za-z_]+)(?:\[(\d+)\])?\s*$", re.I)
 # nombre;%MD202;REAL   nombre;M10.1;BOOL   nombre;M;202;REAL   nombre;IW64;INT   nombre;Q0.0;BOOL
 _RE_MIQ = re.compile(
-    r"^\s*([^;,\s]+)\s*[;,]\s*%?([MIEQA])\s*([XBWD])?\s*[;,]?\s*(\d+)(?:\.(\d))?"
+    r"^\s*(" + _NOMBRE + r")\s*[;,]\s*%?([MIEQA])\s*([XBWD])?\s*[;,]?\s*(\d+)(?:\.(\d))?"
     r"\s*[;,]\s*([A-Za-z_]+)(?:\[(\d+)\])?\s*$", re.I)
 
 
@@ -221,6 +234,8 @@ def parsear_tags(texto: str) -> List[TagS7]:
         l = linea.strip()
         if not l or l.startswith("#"):
             continue
+        original = l
+        l = _proteger_comas(l)
         area, db = "DB", 0
         m = _RE_ABS.match(l)
         if m:
@@ -233,12 +248,13 @@ def parsear_tags(texto: str) -> List[TagS7]:
                 m = _RE_MIQ.match(l)
                 if not m:
                     raise ValueError(
-                        f"Línea {n}: no se entiende '{l}'. Formato: nombre;DB1;offset;TIPO "
+                        f"Línea {n}: no se entiende '{original}'. Formato: nombre;DB1;offset;TIPO "
                         f"(p. ej. temperatura;DB1;0;REAL, marcha;DB1;4.0;BOOL, "
                         f"texto;DB1;6;STRING[20], estado;%DB6.DBW10;INT, vel;%MD202;REAL, "
                         f"marcha;M10.1;BOOL, entrada;IW64;INT)")
                 nombre, letra_area, _letra, off, bit, tipo, lon = m.groups()
                 area = {"E": "I", "A": "Q"}.get(letra_area.upper(), letra_area.upper())
+        nombre = nombre.replace(_COMA, ",")
         tipo = ALIAS_TIPO.get(tipo.upper(), tipo.upper())
         if tipo not in TAMANO and tipo != "STRING":
             raise ValueError(f"Línea {n}: tipo '{tipo}' desconocido. Válidos: "
@@ -522,6 +538,40 @@ async def sondear_dbs(host: str, rack: int = 0, slot: int = 1,
 # ====================================================================== #
 # El driver
 # ====================================================================== #
+#: Cada cuánto se vuelve a intentar un DB que el PLC no dejó leer.
+REINTENTO_BLOQUE_S = 30.0
+
+
+def _nombre_bloque(clave: Tuple[str, int]) -> str:
+    """('DB', 11) -> 'DB11' · ('M', 0) -> 'M'."""
+    return f"DB{clave[1]}" if clave[0] == "DB" else clave[0]
+
+
+def _es_fallo_de_conexion(exc: BaseException, cli: Any) -> bool:
+    """
+    ¿El error es de la conexión (se cayó, no responde) o es el PLC diciendo
+    que ESE bloque no se puede leer (DB optimizado, inexistente, PUT/GET)?
+    Lo primero invalida todo; lo segundo solo ese DB.
+    """
+    try:
+        from snap7.error import (
+            S7ConnectionError,
+            S7PacketLostError,
+            S7StalePacketError,
+            S7TimeoutError,
+        )
+        if isinstance(exc, (S7ConnectionError, S7TimeoutError, S7StalePacketError, S7PacketLostError)):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    if isinstance(exc, (OSError, EOFError)):
+        return True
+    try:
+        return not bool(cli.get_connected())
+    except Exception:  # noqa: BLE001
+        return True
+
+
 class S7CommDriver(PlcDriver):
     """Siemens S7 por S7comm (snap7): polling de DBs por dirección absoluta."""
 
@@ -546,6 +596,25 @@ class S7CommDriver(PlcDriver):
         #: monotonic del último ciclo de lectura correcto (aunque nada cambie):
         #: la señal de vida que usa el modelo de planta.
         self.ultima_lectura_ok: float = 0.0
+        #: (área, DB) que el PLC no deja leer -> (motivo, monotonic del próximo reintento).
+        #: El resto de DB se siguen leyendo; estos se reintentan cada REINTENTO_BLOQUE_S.
+        self._bloques_malos: Dict[Tuple[str, int], Tuple[str, float]] = {}
+
+    @property
+    def bloques_sin_lectura(self) -> List[str]:
+        """['DB11', 'DB23'…]: los DB que el PLC no deja leer ahora mismo."""
+        return [_nombre_bloque(c) for c in sorted(self._bloques_malos, key=lambda c: (c[0] != "DB", c[1]))]
+
+    @property
+    def aviso(self) -> str:
+        """Texto para /plcs y /health cuando hay DB que no se dejan leer ('' si todo va bien)."""
+        malos = self.bloques_sin_lectura
+        if not malos:
+            return ""
+        motivo = next(iter(self._bloques_malos.values()))[0]
+        return (f"El PLC no deja leer {', '.join(malos)} ({motivo}). En TIA Portal, en cada uno de esos DB: "
+                f"Propiedades → Atributos → desmarcar 'Acceso optimizado al bloque'; y en la CPU, "
+                f"'Permitir acceso PUT/GET'; compilar y cargar. El resto de DB se leen con normalidad.")
 
     # ---- datos de conexión ---------------------------------------------- #
     @property
@@ -676,8 +745,12 @@ class S7CommDriver(PlcDriver):
         # Una lectura de prueba: si un DB tiene acceso optimizado o PUT/GET
         # está cerrado, mejor saberlo AHORA con un mensaje que explique qué
         # marcar en TIA, que descubrirlo por un PLC "conectado" sin datos.
+        # Si NINGUNO se deja leer, el alta falla con ese mensaje. Si solo
+        # algunos, se sigue con los que sí y los otros quedan en `aviso`
+        # (se reintentan solos: basta cargar el DB corregido en el PLC).
+        self._bloques_malos.clear()
         try:
-            await self._leer_todo(list(self.tags_descubiertos))
+            await self._leer_todo(list(self.tags_descubiertos), exigir=True)
         except Exception as exc:  # noqa: BLE001
             raise RuntimeError(
                 f"Conectado a {self._host}, pero no se pueden leer los DB: {exc}. "
@@ -686,6 +759,8 @@ class S7CommDriver(PlcDriver):
                 f"DESMARCADO; (3) compilar y cargar.") from exc
         logger.info("S7comm %s: %d tags en %d área(s)/DB(s).", self._host,
                     len(self.tags_descubiertos), len({(t.area, t.db) for t in lista}))
+        if self._bloques_malos:
+            logger.warning("S7comm %s: %s", self._host, self.aviso)
         return list(self.tags_descubiertos)
 
     # ================================================================== #
@@ -703,15 +778,43 @@ class S7CommDriver(PlcDriver):
             rangos[clave] = (min(ini, t.offset), max(fin, t.offset + t.tamano))
         return {clave: (ini, fin - ini) for clave, (ini, fin) in rangos.items()}
 
-    async def _leer_todo(self, tags: List[TagInfo]) -> Dict[str, Any]:
-        """{node_id: valor} leyendo cada área/DB una sola vez."""
+    async def _leer_todo(self, tags: List[TagInfo], exigir: bool = False) -> Dict[str, Any]:
+        """
+        {node_id: valor} leyendo cada área/DB una sola vez.
+
+        Un DB que el PLC no deja leer (acceso optimizado, no existe…) no
+        tumba a los demás: se apunta en `_bloques_malos`, se deja de pedir
+        durante REINTENTO_BLOQUE_S y sus tags no vienen en el resultado. Un
+        fallo de la CONEXIÓN sí se propaga. Con `exigir`, también es un error
+        que no se haya podido leer ningún bloque.
+        """
         rangos = self._rangos(tags)
         cli = self._cli
+        ahora = time.monotonic()
+        pendientes = {clave: r for clave, r in rangos.items()
+                      if exigir or self._bloques_malos.get(clave, ("", 0.0))[1] <= ahora}
 
         def leer():
-            return {clave: (ini, bytearray(cli.read_area(_area_snap7(clave[0]), clave[1], ini, tam)))
-                    for clave, (ini, tam) in rangos.items()}
-        bufs = await self._en_hilo(leer)
+            bien: Dict[Tuple[str, int], Tuple[int, bytearray]] = {}
+            mal: Dict[Tuple[str, int], str] = {}
+            for clave, (ini, tam) in pendientes.items():
+                try:
+                    bien[clave] = (ini, bytearray(cli.read_area(_area_snap7(clave[0]), clave[1], ini, tam)))
+                except Exception as exc:  # noqa: BLE001
+                    if _es_fallo_de_conexion(exc, cli):
+                        raise
+                    mal[clave] = str(exc)
+            return bien, mal
+        bufs, errores = await self._en_hilo(leer)
+        for clave, motivo in errores.items():
+            if clave not in self._bloques_malos and not exigir:
+                logger.warning("S7comm %s: el PLC no deja leer %s: %s", self._host, _nombre_bloque(clave), motivo)
+            self._bloques_malos[clave] = (motivo, ahora + REINTENTO_BLOQUE_S)
+        for clave in bufs:
+            if self._bloques_malos.pop(clave, None) is not None:
+                logger.info("S7comm %s: %s ya se deja leer.", self._host, _nombre_bloque(clave))
+        if exigir and rangos and not bufs:
+            raise RuntimeError(next(iter(errores.values()), "sin respuesta"))
         salida: Dict[str, Any] = {}
         for info in tags:
             t = self._tags_s7.get(info.node_id)
@@ -776,7 +879,10 @@ class S7CommDriver(PlcDriver):
         if not self._callback:
             return
         leidos = await self._leer_todo(tags)
-        self.ultima_lectura_ok = time.monotonic()
+        if leidos or not tags:
+            # Señal de vida solo si de verdad se ha leído algo (un ciclo cuyos
+            # DB están todos sin lectura no cuenta).
+            self.ultima_lectura_ok = time.monotonic()
         for info in tags:
             if info.node_id not in leidos:
                 continue

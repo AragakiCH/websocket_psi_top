@@ -407,7 +407,8 @@ class PlcManager:
         salida = []
         for plc_id, h in self._handlers.items():
             ep = self._endpoints.get(plc_id)
-            salida.append({"plc_id": plc_id, **(ep.publico() if ep else {}), **h.health()})
+            # El id REAL (saneado y único) manda sobre el que escribió el usuario en el alta.
+            salida.append({**(ep.publico() if ep else {}), "plc_id": plc_id, **h.health()})
         return salida
 
     def num_plcs(self) -> int:

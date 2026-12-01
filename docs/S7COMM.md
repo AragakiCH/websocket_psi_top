@@ -149,16 +149,42 @@ Un `DTL` se publica desplegado (`FEC_HOR_PLC.YEAR`, `.MONTH`, `.DAY`,
 `.WEEKDAY`, `.HOUR`, `.MINUTE`, `.SECOND`, `.NANOSECOND`), y un
 `Time_Of_Day` como `TIME_OF_DAY` (`"06:00:00"`).
 
-Ejemplo real: `docs/planta/I1A-PLC_DBs_TIA.pdf` (los 13 DB del I1A-PLC, CPU
-1214C) → `docs/planta/I1A-PLC_alta_s7comm.json` (cuerpo de `POST /plcs`, 413
-variables) y `docs/planta/I1A-PLC_planta.json` (cuerpo de
-`PUT /planta/plcs/I1A-PLC`).
+Si el DB es de **acceso estándar** (todos los de un S7-300), el PDF trae la
+columna *Offset* y se usan esas direcciones tal cual. Los `Struct` anidados
+se reconocen por la sangría (`Static_0.Static_7`), y los `Array` de dos
+dimensiones salen con sus índices de TIA (`MATRIZ[1,2]`).
+
+**Todos los PLC de una vez.** `tools/plcs_tia.py` hace esto mismo con una
+carpeta de PDF (uno por PLC, con el nombre y la IP en el nombre del fichero:
+`I2A-PLC_172.16.50.22.pdf`) y deja en `docs/planta/` el cuerpo del alta y el
+del modelo de planta de cada uno:
+
+```bash
+python tools/plcs_tia.py generar "D:\Proyecto_psi\plc_tops"   # PDF → docs/planta/<PLC>_*.json
+python tools/plcs_tia.py aplicar                               # → modelo de planta inicial
+python tools/plcs_tia.py cargar --url http://SERVIDOR:8000 --api-key CLAVE --alta   # → backend en marcha
+```
+
+Así están hechos los 12 PLC de PSI TOPS (`docs/planta/README.md`). Cuando en
+TIA se cambie un DB (o se le quite el acceso optimizado), se vuelve a
+imprimir su PDF y se repiten los tres pasos.
 
 La respuesta trae `s7_tags` listo para `POST /plcs`.
+
+**DB que el PLC no deja leer.** Si al conectar no se deja leer **ningún** DB
+(PUT/GET cerrado, todos optimizados), el PLC queda sin conectar y
+`ultimo_error` dice qué marcar en TIA. Si solo fallan **algunos**, el PLC
+conecta y lee los demás; los rechazados aparecen en el campo `aviso` de
+`GET /plcs` y `GET /health` («El PLC no deja leer DB11, DB23…»), sus tags
+quedan sin valor y se reintentan solos cada 30 s: en cuanto se carga el DB
+corregido en el PLC empiezan a llegar, sin tocar el backend. Así se puede ir
+quitando el acceso optimizado DB a DB.
 
 **Nombres repetidos.** El tag se publica como `<bloque>.<nombre>`
 (`DB101.PORCENTAJE_ON`), así que el mismo nombre puede estar en varios DB
 del mismo PLC; lo que no puede es repetirse dentro de un DB.
+El nombre admite espacios en medio, como TIA (`HOROMETRO TOTAL;DB100;40;REAL`),
+y comas entre corchetes (`MATRIZ[1,2];DB8;2;INT`).
 
 ## Qué hace el driver
 

@@ -486,7 +486,7 @@ _BOOL_TABLA = {"true", "false", "verdadero", "falso", "wahr", "falsch"}
 _RE_OFFSET_TABLA = re.compile(r"^(\d+)(?:\.(\d))?$")
 
 
-def _offsets_coherentes(filas: List[Tuple[str, str, Optional[float]]]) -> bool:
+def _offsets_coherentes(filas: List[tuple]) -> bool:
     """
     ¿Pueden ser offsets de verdad? Tienen que crecer y un tipo elemental no
     puede solaparse con el siguiente (un INT en el byte 0 obliga a que el
@@ -495,7 +495,8 @@ def _offsets_coherentes(filas: List[Tuple[str, str, Optional[float]]]) -> bool:
     """
     previo: Optional[float] = None
     tam_previo = 0.0
-    for _nombre, tipo, off in filas:
+    for fila in filas:
+        tipo, off = fila[1], fila[2]
         if off is None:
             continue
         if previo is not None and off < previo + tam_previo - 1e-9:
@@ -530,11 +531,17 @@ def _tipo_tabla(txt: str) -> dict:
     t = (txt or "").strip()
     m = _RE_ARRAY_TABLA.match(t)
     if m:
-        dims = []
-        for parte in m.group(1).split(","):
-            a, _, b = parte.partition("..")
-            dims.append((int(a.strip()), int(b.strip())))
-        return {"clase": "array", "dims": dims, "de": _tipo_tabla(m.group(2))}
+        de = _tipo_tabla(m.group(2))
+        try:
+            dims = []
+            for parte in m.group(1).split(","):
+                a, _, b = parte.partition("..")
+                dims.append((int(a.strip()), int(b.strip())))
+        except ValueError:
+            de = {"clase": "desconocido"}       # límites con constantes, o el tipo viene partido
+        if de["clase"] == "desconocido":
+            return {"clase": "desconocido", "tipo": t}
+        return {"clase": "array", "dims": dims, "de": de}
     m = _RE_STRING_TABLA.match(t)
     if m:
         return {"clase": "string", "longitud": int(m.group(2) or 254),
@@ -555,15 +562,16 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
     """
     Filas del editor del DB → bloque con offsets.
 
-    Anidamiento: TIA no conserva la sangría en el texto, así que una fila
-    `Struct` abre un prefijo y se cierra cuando llega una fila cuyo offset
-    (si lo hay) ya no cae dentro del struct, o al terminar. Sin offsets, el
-    struct se cierra en la siguiente fila de nivel 0 imposible de detectar:
-    se deja el prefijo hasta el final y se avisa.
+    Anidamiento (`Struct`): si las filas traen su nivel —las celdas vacías
+    que TIA deja delante del nombre al copiar, o la sangría de la impresión,
+    que `partir_impresion` convierte en tabuladores— el Struct se cierra en
+    cuanto llega una fila de su mismo nivel. Si no lo traen (texto sin
+    tabuladores), se cierra cuando una fila cae antes de su inicio y, si no
+    hay forma de saberlo, se deja abierto y se avisa.
     """
     salida = BloqueCalculado(nombre=nombre_fichero, optimizado=False, tamano=0,
                              clase="pegado", numero=numero_explicito(nombre_fichero))
-    filas: List[Tuple[str, str, Optional[float]]] = []
+    filas: List[tuple] = []                         # (nombre, tipo, offset, nivel)
     cabecera_con_offset: Optional[bool] = None      # None = no se pegó la cabecera
     huecos: List[int] = []                          # celdas entre el tipo y la 1.ª True/False
     retains: set = set()
@@ -622,7 +630,7 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
                 break
             if c == "...":
                 break  # sin compilar: no hay offset
-        filas.append((nombre, tipo, off))
+        filas.append((nombre, tipo, off, pos[0] if con_tabs else None))
 
     if not filas:
         salida.avisos.append("No se reconoció ninguna fila 'nombre / tipo'. Copia las "
@@ -632,10 +640,11 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
     # Si el DB se copió (o imprimió) con los Array y los DTL desplegados,
     # vienen también sus filas hijas (FP[0], FP[1]… / YEAR, MONTH…). El Array
     # y el DTL ya generan esos tags: las filas hijas se descartan.
-    limpias: List[Tuple[str, str, Optional[float]]] = []
+    limpias: List[tuple] = []
     array_abierto = ""
     dtl_pendiente: List[str] = []
-    for nombre, tipo, off in filas:
+    for fila in filas:
+        nombre, tipo = fila[0], fila[1]
         nodo = _tipo_tabla(tipo)
         if dtl_pendiente and nombre.upper() == dtl_pendiente[0]:
             dtl_pendiente.pop(0)
@@ -646,7 +655,7 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
         array_abierto = nombre if nodo["clase"] == "array" else ""
         if nodo["clase"] == "opaco" and nodo["tipo"] == "DTL":
             dtl_pendiente = [c for c, _ in DTL_MIEMBROS]
-        limpias.append((nombre, tipo, off))
+        limpias.append(fila)
     filas = limpias
 
     # ¿La tabla trae de verdad una columna Offset?
@@ -660,9 +669,9 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
     if not sin_columna and not _offsets_coherentes(filas):
         sin_columna = True
     if sin_columna:
-        filas = [(n, t, None) for n, t, _ in filas]
+        filas = [(n, t, None, niv) for n, t, _, niv in filas]
 
-    hay_offsets = any(o is not None for _, _, o in filas)
+    hay_offsets = any(f[2] is not None for f in filas)
     if sin_columna:
         seguro = len(retains) > 1     # Retain distinto por variable: solo existe en DB optimizados
         salida.avisos.append(
@@ -677,14 +686,25 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
         salida.avisos.append("Las filas no traen Offset (el DB no está compilado): se han "
                              "calculado. Compila y carga el DB en TIA para estar seguro.")
 
+    # ¿Sirve el nivel de las filas para saber dónde acaba cada Struct? Solo si
+    # la fila que sigue a algún Struct está más adentro que él; si todas
+    # vienen al mismo nivel, el texto no conserva la sangría.
+    con_niveles = any(_tipo_tabla(f[1])["clase"] == "struct_tabla" and f[3] is not None
+                      and filas[i + 1][3] is not None and filas[i + 1][3] > f[3]
+                      for i, f in enumerate(filas[:-1]))
+
     lay = _Layout()
-    pila: List[Tuple[str, Optional[float], int]] = []   # (prefijo, offset_ini, tam_aprox)
-    for nombre, tipo, off in filas:
+    pila: List[Tuple[str, Optional[float], Optional[int]]] = []   # (nombre, offset_ini, nivel)
+    dudoso = ""
+    for nombre, tipo, off, nivel in filas:
         nodo = _tipo_tabla(tipo)
-        # Un Struct pegado no dice dónde acaba (TIA no conserva la sangría
-        # en el texto). Se cierra si una fila cae ANTES de su inicio (no
-        # puede ser suya); si no, se mantiene abierto y se avisa al final.
-        if off is not None:
+        if con_niveles and nivel is not None:
+            while pila and pila[-1][2] is not None and nivel <= pila[-1][2]:
+                pila.pop()
+                lay.a_palabra()          # un Struct acaba en byte par
+        elif off is not None:
+            # Sin niveles: el Struct se cierra si una fila cae ANTES de su inicio
+            # (no puede ser suya); si no, se mantiene abierto y se avisa al final.
             while pila and pila[-1][1] is not None and off < pila[-1][1]:
                 pila.pop()
         prefijo = ".".join(p[0] for p in pila)
@@ -694,19 +714,19 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
             lay.bit = int(round((off - int(off)) * 10))
         if nodo["clase"] == "struct_tabla":
             lay.a_palabra()
-            pila.append((nombre, off, 0))
+            pila.append((nombre, off, nivel))
+            if not con_niveles:
+                dudoso = nombre
             continue
-        antes = len(salida.tags)
         lay.colocar(prefijo, {**nodo, "nombre": nombre}, {}, salida.tags, salida.avisos)
         if nodo["clase"] == "udt":
             salida.avisos.append(f"'{prefijo}{nombre}' es un tipo \"{nodo['udt']}\": pega "
                                  f"también sus filas desplegadas, o usa la fuente .udt.")
-        _ = antes
     lay.a_palabra()
     salida.tamano = lay.byte
-    if pila:
+    if pila and dudoso:
         salida.avisos.append(
-            f"Las filas posteriores a «{pila[-1][0]}» (Struct) se han tomado como "
+            f"Las filas posteriores a «{dudoso}» (Struct) se han tomado como "
             f"miembros suyos; si no lo son, sube la fuente .db (conserva la estructura) "
             f"o pega ese Struct por separado.")
     return salida
@@ -735,8 +755,22 @@ def parsear_tabla(nombre_fichero: str, texto: str) -> BloqueCalculado:
 
 _RE_TITULO_BLOQUE = re.compile(r"^\s*(\S.*?)\s*\[\s*(DB|FB|FC|OB)\s*(\d+)\s*\]\s*$", re.I)
 _RE_CABECERA_IMPRESA = re.compile(r"^\s*(Name|Nombre)\s{2,}(Data type|Tipo de datos)\b(.*)$", re.I)
-_RE_ARRAY_PARTIDO = re.compile(r"^array\s*\[.+\]\s*of$", re.I)
 _RE_TROZO_NOMBRE = re.compile(r"^[\w\[\]\.]+$")
+_RE_TIPO_CON_OFFSET = re.compile(r"^(.*\S)\s+(\d+\.\d)$")
+_SECCIONES_IMPRESAS = {"static", "input", "output", "inout", "temp", "constant", "estático", "estatico"}
+
+
+def _tipo_incompleto(txt: str) -> bool:
+    """
+    ¿Es el principio de un tipo que sigue en la línea de abajo? La impresión
+    parte las celdas largas por donde caiga: "Array[0..9] of" / "Bool",
+    "Array[1..3," / "1..8] of Int", "Date_And_Tim" / "e".
+    """
+    t = txt.strip().lower()
+    if t.startswith("array"):
+        # Solo los límites y, como mucho, el "of": lo que falta es el resto.
+        return bool(re.match(r"^array\s*(\[[\d\.,\s\-]*(\]\s*(of?)?)?)?$", t))
+    return len(t) >= 3 and any(n.startswith(t) and n != t for n in _TIPOS_TABLA)
 
 
 def es_impresion(texto: str) -> bool:
@@ -751,11 +785,16 @@ def partir_impresion(texto: str) -> List[Tuple[str, int, str]]:
     Texto de la impresión → [(nombre simbólico, número de DB, tabla)], con la
     tabla ya limpia y tabulada (una fila por variable) para `parsear_tabla`.
     Solo los DB: los FC/FB/OB del documento se saltan.
+
+    La sangría del nombre (cuánto está metido respecto a los de primer nivel)
+    se convierte en tabuladores delante de la fila: es lo que dice qué filas
+    son miembros de un `Struct` y dónde acaba.
     """
-    bloques: List[list] = []        # [nombre, numero, cabecera, filas]
+    bloques: List[list] = []        # [nombre, numero, cabecera, filas]; fila = [sangría, celdas…]
     actual: Optional[list] = None
     en_tabla = False
     nombre_partido = tipo_partido = False
+    sangrias_seccion: List[int] = []
     for linea in texto.splitlines():
         if not linea.strip():
             continue
@@ -778,28 +817,82 @@ def partir_impresion(texto: str) -> List[Tuple[str, int, str]]:
             continue
         if not en_tabla:
             continue
+        sangria = len(linea) - len(linea.lstrip())
         celdas = [c for c in re.split(r"\s{2,}", linea.strip()) if c]
         filas = actual[3]
+        es_fila = len(celdas) > 1 and (_tipo_tabla(celdas[1])["clase"] != "desconocido"
+                                       or _tipo_incompleto(_RE_TIPO_CON_OFFSET.sub(r"\1", celdas[1])))
+        if tipo_partido and filas and not es_fila:
+            # El tipo de la fila anterior sigue aquí: "Array[0..9] of" + "Bool"
+            # (con espacio) · "Date_And_Tim" + "e" (sin él). La línea puede traer
+            # además el resto de otra celda partida ("e      539").
+            previo, trozo = filas[-1][2], celdas[0]
+            formas = [previo + " " + trozo, previo + trozo]
+            if not previo.lower().startswith("array"):
+                formas.reverse()
+            for forma in formas:
+                if _tipo_tabla(forma)["clase"] != "desconocido":
+                    filas[-1][2], tipo_partido = forma, False
+                    break
+                if _tipo_incompleto(forma):
+                    filas[-1][2] = forma
+                    break
+            continue
         if len(celdas) == 1:
             trozo = celdas[0]
             if nombre_partido and filas and _RE_TROZO_NOMBRE.match(trozo):
-                filas[-1][0] += trozo                       # "METRAJE_LUBRICA‐" + "CION_TC_HMI"
+                filas[-1][1] += trozo                       # "METRAJE_LUBRICA‐" + "CION_TC_HMI"
                 nombre_partido = False
-            elif tipo_partido and filas and _tipo_tabla(trozo)["clase"] != "desconocido":
-                filas[-1][1] += " " + trozo                 # "Array[0..9] of" + "Bool"
-                tipo_partido = False
+            elif trozo.lower() in _SECCIONES_IMPRESAS:
+                sangrias_seccion.append(sangria)
             continue    # sección (Static, Input…), resto de un comentario o del pie de página
-        partido = bool(_RE_ARRAY_PARTIDO.match(celdas[1]))
-        if not partido and _tipo_tabla(celdas[1])["clase"] == "desconocido":
-            continue    # resto de la cabecera ("from  able HMI engi‐  sion"), propiedades…
-        fila = list(celdas)
-        nombre_partido = fila[0].endswith(("\u2010", "-"))
+        # "Array[0..10] of 318.0", "Date_And_Tim 0.0": el tipo sigue en la línea
+        # de abajo y el offset se le ha quedado pegado (un solo espacio).
+        partido = False
+        if _tipo_tabla(celdas[1])["clase"] == "desconocido":
+            m = _RE_TIPO_CON_OFFSET.match(celdas[1])
+            if m and (_tipo_tabla(m.group(1))["clase"] != "desconocido" or _tipo_incompleto(m.group(1))):
+                celdas[1:2] = [m.group(1), m.group(2)]
+            partido = _tipo_tabla(celdas[1])["clase"] == "desconocido" and _tipo_incompleto(celdas[1])
+            if not partido and _tipo_tabla(celdas[1])["clase"] == "desconocido":
+                continue    # resto de la cabecera ("from  able HMI engi‐  sion"), propiedades…
+        fila = [sangria] + list(celdas)
+        nombre_partido = fila[1].endswith(("\u2010", "-"))
         if nombre_partido:
-            fila[0] = fila[0][:-1]
+            fila[1] = fila[1][:-1]
         tipo_partido = partido
         filas.append(fila)
-    return [(nombre, numero, "\n".join([cab or "Name\tData type"] + ["\t".join(f) for f in filas]))
-            for nombre, numero, cab, filas in bloques]
+
+    # Sangría → nivel. El texto baila ±1 columna de una línea a otra, así que
+    # las sangrías se agrupan en escalones (valores seguidos); el más bajo es
+    # el primer nivel y la distancia al siguiente, el paso entre niveles. Con
+    # un solo escalón el paso da igual: se toma el que separa una sección
+    # ("Static") de sus variables.
+    todas = [f[0] for b in bloques for f in b[3]]
+    base, paso = 0, 4
+    if todas:
+        escalones: List[List[int]] = []
+        for x in sorted(set(todas)):
+            if escalones and x - escalones[-1][-1] <= 1:
+                escalones[-1].append(x)
+            else:
+                escalones.append([x])
+        centros = [max(e, key=todas.count) for e in escalones]
+        base = centros[0]
+        if len(centros) > 1:
+            paso = centros[1] - centros[0]
+        elif sangrias_seccion:
+            paso = base - max(set(sangrias_seccion), key=sangrias_seccion.count)
+        if paso < 2:
+            paso = 4
+    salida = []
+    for nombre, numero, cab, filas in bloques:
+        lineas = [cab or "Name\tData type"]
+        for f in filas:
+            nivel = 1 + max(0, int(round((f[0] - base) / paso)))
+            lineas.append("\t" * nivel + "\t".join(f[1:]))
+        salida.append((nombre, numero, "\n".join(lineas)))
+    return salida
 
 
 def parsear_fuentes(ficheros: List[Tuple[str, str]]) -> Tuple[List[BloqueCalculado], List[str]]:
