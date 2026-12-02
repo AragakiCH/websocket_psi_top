@@ -14,13 +14,12 @@ consuma). Lo que sí lleva es una barrera mínima para lo que MODIFICA algo:
   * Si tiene valor, los endpoints que alteran estado (alta/baja de PLC,
     escritura, lista blanca) exigen la cabecera `X-API-Key` (REST) o el
     parámetro `?api_key=` (WebSocket). Los de solo lectura siguen abiertos.
+  * En lugar de la clave vale una SESIÓN de usuario: el token que entrega
+    `POST /usuarios/verificar`, en `Authorization: Bearer <token>` (REST) o
+    `?token=` (WebSocket). Ver `app/core/sesiones.py`.
 
-La identidad para la auditoría llega en la cabecera opcional `X-Usuario`:
-el sistema de arriba, que sí sabe quién está delante, la rellena.
-
-Para integrar un sistema de usuarios propio basta con sustituir
-`exigir_api_key` por una dependencia que valide el token y devuelva el
-usuario: todos los routers la reciben por inyección.
+La identidad para la auditoría sale de la sesión (nombre del usuario) o, con
+clave de API, de la cabecera opcional `X-Usuario`.
 """
 from __future__ import annotations
 
@@ -78,6 +77,14 @@ def planta_de(request: Request):
     if p is None:
         raise HTTPException(503, "El modelo de planta no está disponible.")
     return p
+
+
+def consultas_de(request: Request):
+    """Las consultas del histórico (series, resumen, paradas…)."""
+    c = getattr(request.app.state, "consultas", None)
+    if c is None:
+        raise HTTPException(503, "Las consultas del histórico no están disponibles.")
+    return c
 
 
 def con_bd(fn):
@@ -143,6 +150,26 @@ def auditar(request: Request, accion: str, usuario: str = "", recurso: str = "",
         aud.registrar(accion, usuario=usuario, recurso=recurso, detalle=detalle, resultado=resultado)
 
 
+def sesiones_de(request: Request):
+    return getattr(request.app.state, "sesiones", None)
+
+
+def sesion_de(request: Request, authorization: Optional[str] = None) -> Optional[dict]:
+    """El usuario de la sesión ({id, nombre, correo, rol, expira}) si la petición trae un token válido."""
+    from app.core.sesiones import token_de_cabecera
+
+    ses = sesiones_de(request)
+    if ses is None:
+        return None
+    if authorization is None:
+        authorization = request.headers.get("authorization")
+    return ses.validar(token_de_cabecera(authorization))
+
+
+def nombre_de_sesion(sesion: dict) -> str:
+    return str(sesion.get("nombre") or sesion.get("correo") or f"usuario {sesion.get('id')}")[:80]
+
+
 def clave_valida(settings: Settings, clave: Optional[str]) -> bool:
     """Comparación en tiempo constante. Sin clave configurada, todo pasa."""
     if not settings.api_key:
@@ -154,11 +181,20 @@ async def exigir_api_key(
     request: Request,
     x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
     x_usuario: Optional[str] = Header(default=None, alias="X-Usuario"),
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
 ) -> str:
     """
-    Dependencia para los endpoints que MODIFICAN algo. Devuelve el nombre de
-    usuario para la auditoría ("" si no se mandó).
+    Dependencia para los endpoints que MODIFICAN algo. Pasa con la clave de
+    API (`X-API-Key`) o con una sesión de usuario (`Authorization: Bearer`).
+    Devuelve el nombre de usuario para la auditoría ("" si no se sabe).
     """
+    sesion = sesion_de(request, authorization or "")
+    if sesion is not None:
+        request.state.sesion = sesion
+        return nombre_de_sesion(sesion)
     if not clave_valida(settings_de(request), x_api_key):
-        raise HTTPException(401, "Clave de API inválida o ausente (cabecera X-API-Key).")
+        if authorization:
+            raise HTTPException(401, "Sesión caducada o token inválido: vuelve a entrar (POST /usuarios/verificar).")
+        raise HTTPException(401, "Clave de API inválida o ausente (cabecera X-API-Key), o falta la sesión "
+                                 "(Authorization: Bearer <token>).")
     return (x_usuario or "").strip()[:80]

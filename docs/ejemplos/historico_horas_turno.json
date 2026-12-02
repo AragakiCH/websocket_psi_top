@@ -1,0 +1,55 @@
+{
+  "peticion": "GET /historico/horas-turno?maquina=I1A&maquina=R1A&maquina=I2A&desde=2026-12-01T00:00:00&hasta=2026-12-02T00:00:00",
+  "status": 200,
+  "respuesta": [
+    {
+      "maquina": "I1A",
+      "turno": 1,
+      "en_marcha_h": 7.58,
+      "detenida_h": 0.42,
+      "motivo": null
+    },
+    {
+      "maquina": "I1A",
+      "turno": 2,
+      "en_marcha_h": 7.25,
+      "detenida_h": 0.75,
+      "motivo": null
+    },
+    {
+      "maquina": "I1A",
+      "turno": 3,
+      "en_marcha_h": 7.5,
+      "detenida_h": 0.0,
+      "motivo": null
+    },
+    {
+      "maquina": "R1A",
+      "turno": 1,
+      "en_marcha_h": 7.33,
+      "detenida_h": 0.67,
+      "motivo": null
+    },
+    {
+      "maquina": "R1A",
+      "turno": 2,
+      "en_marcha_h": 7.83,
+      "detenida_h": 0.17,
+      "motivo": null
+    },
+    {
+      "maquina": "R1A",
+      "turno": 3,
+      "en_marcha_h": 8.0,
+      "detenida_h": 0.0,
+      "motivo": null
+    },
+    {
+      "maquina": "I2A",
+      "turno": null,
+      "en_marcha_h": null,
+      "detenida_h": null,
+      "motivo": "sin lecturas de estado_maquina en el rango"
+    }
+  ]
+}

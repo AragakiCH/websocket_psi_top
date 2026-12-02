@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     # escritura, lista blanca). Vacía = sin protección (solo para desarrollo).
     # Se manda en la cabecera `X-API-Key` (REST) o `?api_key=` (WebSocket).
     api_key: str = Field(default="")
+    # Sesiones de usuario: horas que vale el token que entrega POST /usuarios/verificar.
+    token_horas: float = Field(default=12.0)
     # Carpeta donde se persiste el estado (plcs.json, tags_plc.json,
     # escritura_permitida.json, auditoria.jsonl). Vacío = <raíz>/datos.
     datos_dir: str = Field(default="")

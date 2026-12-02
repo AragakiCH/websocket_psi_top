@@ -1,0 +1,18 @@
+{
+  "peticion": "GET /historico/almacenamiento",
+  "status": 200,
+  "respuesta": {
+    "filas": 75869,
+    "filas_vr_maquina": 0,
+    "mb": 12.3,
+    "bd_mb": 20.3,
+    "edicion": "Express Edition (64-bit)",
+    "limite_mb": 10240,
+    "primera": "2026-11-30T00:00:00",
+    "ultima": "2026-12-02T12:57:00",
+    "actualizado": "2026-12-02T12:57:01",
+    "bytes_por_fila": 170,
+    "pct_limite": 0.2,
+    "mb_dia_max": 45.6
+  }
+}

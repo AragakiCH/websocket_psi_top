@@ -1,0 +1,1347 @@
+{
+  "peticion": "GET /planta/estado/R1A",
+  "status": 200,
+  "respuesta": {
+    "timestamp": "2026-12-02T12:57:01-05:00",
+    "type": "planta",
+    "nombre": "PSI TOPS",
+    "turno_planta": {
+      "activo": 1,
+      "flags": {
+        "T1": true,
+        "T2": false,
+        "T3": false
+      },
+      "ambiguo": false,
+      "fuente": "I1A-PLC"
+    },
+    "parametros": {
+      "antiguedad_max_s": 15.0,
+      "estado_marcha_valor": 1
+    },
+    "maquina": {
+      "codigo": "R1A",
+      "nombre": "Rompedora 1A",
+      "familia": "Rompedoras",
+      "linea": "1",
+      "orden": 1,
+      "plc": "R1A-PLC",
+      "plc_id": "172.16.50.10",
+      "maquina_fuente": "",
+      "estado": "EN MARCHA",
+      "estado_desde": "2026-12-02T12:56:48-05:00",
+      "motivo": "",
+      "turno_activo": 1,
+      "turno": {
+        "activo": 1,
+        "flags": {
+          "T1": true,
+          "T2": false,
+          "T3": false
+        },
+        "ambiguo": false,
+        "origen": "maquina",
+        "inicio": "2026-12-02T06:00:00",
+        "fin": "2026-12-02T14:00:00",
+        "horario": {
+          "T1": {
+            "inicio": "06:00",
+            "fin": "14:00"
+          },
+          "T2": {
+            "inicio": "14:00",
+            "fin": "22:00"
+          },
+          "T3": {
+            "inicio": "22:00",
+            "fin": "06:00"
+          }
+        },
+        "horario_origen": "plc"
+      },
+      "comunicacion": {
+        "conectado": true,
+        "valida": true,
+        "sin_actividad_s": 0.1,
+        "plc_id": "172.16.50.10",
+        "motivo": ""
+      },
+      "resumen": {
+        "estado": {
+          "valor": "EN MARCHA",
+          "texto": "EN MARCHA",
+          "unidad": "",
+          "calidad": "ok"
+        },
+        "velocidad_principal": {
+          "valor": 33.2,
+          "texto": "33.2 m/min",
+          "unidad": "m/min",
+          "calidad": "ok"
+        },
+        "horas_marcha_turno": {
+          "valor": 4.4,
+          "texto": "4.40 h",
+          "unidad": "h",
+          "calidad": "ok"
+        },
+        "horas_detenida_turno": {
+          "valor": 0.7,
+          "texto": "0.70 h",
+          "unidad": "h",
+          "calidad": "ok"
+        },
+        "horometro": {
+          "valor": 9120.0,
+          "texto": "9 120.00 h",
+          "unidad": "h",
+          "calidad": "ok"
+        },
+        "disponibilidad_turno": {
+          "valor": 86.3,
+          "texto": "86.3 %",
+          "unidad": "%",
+          "calidad": "ok"
+        }
+      },
+      "tarjeta": [
+        {
+          "codigo": "estado_de_maquina_en_marcha_detenida_sin_comunicacion",
+          "nombre": "Estado de máquina (EN MARCHA / DETENIDA / SIN COMUNICACIÓN)",
+          "tipo": "estado",
+          "rol": "estado",
+          "variable": "estado_maquina",
+          "unidad": "",
+          "formato": "",
+          "valor": "EN MARCHA",
+          "texto": "EN MARCHA",
+          "calidad": "ok",
+          "motivo": "",
+          "valor_plc": 1,
+          "fuente": {
+            "plc": "R1A-PLC",
+            "tag": "DB_DATA.ESTADO_MAQUINA",
+            "tag_backend": "DB23.ESTADO_MAQUINA",
+            "resuelto": "db_simbolico",
+            "antiguedad_s": 12.7
+          },
+          "nota": "polaridad 0/1 por confirmar en el PLC"
+        },
+        {
+          "codigo": "vel_maquina",
+          "nombre": "Vel. máquina",
+          "tipo": "tag",
+          "rol": "velocidad_principal",
+          "variable": "vel_maquina",
+          "unidad": "m/min",
+          "formato": "",
+          "valor": 33.2,
+          "texto": "33.2 m/min",
+          "calidad": "ok",
+          "motivo": "",
+          "fuente": {
+            "plc": "R1A-PLC",
+            "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
+            "tag_backend": "DB100.VELOCIDAD_1",
+            "resuelto": "db_simbolico",
+            "antiguedad_s": 12.7
+          }
+        },
+        {
+          "codigo": "vel_banda_enfr",
+          "nombre": "Vel. banda enfr.",
+          "tipo": "no_necesario",
+          "rol": "",
+          "variable": "",
+          "unidad": "m/min",
+          "formato": "",
+          "valor": null,
+          "texto": "—",
+          "calidad": "no_necesario",
+          "motivo": "sin fuente equivalente en el proyecto TIA"
+        },
+        {
+          "codigo": "horometro",
+          "nombre": "Horómetro",
+          "tipo": "tag",
+          "rol": "horometro",
+          "variable": "horometro",
+          "unidad": "h",
+          "formato": "",
+          "valor": 9120.0,
+          "texto": "9 120.00 h",
+          "calidad": "ok",
+          "motivo": "",
+          "fuente": {
+            "plc": "R1A-PLC",
+            "tag": "TOT_HORAS.HOROMETRO_ON",
+            "tag_backend": "DB107.HOROMETRO_ON",
+            "resuelto": "db_simbolico",
+            "antiguedad_s": 12.7
+          }
+        }
+      ],
+      "grupos": [
+        {
+          "codigo": "D02",
+          "nombre": "Estado de máquina",
+          "orden": 1,
+          "campos": [
+            {
+              "codigo": "estado_de_maquina_en_marcha_detenida_sin_comunicacion",
+              "nombre": "Estado de máquina (EN MARCHA / DETENIDA / SIN COMUNICACIÓN)",
+              "tipo": "estado",
+              "rol": "estado",
+              "variable": "estado_maquina",
+              "unidad": "",
+              "formato": "",
+              "valor": "EN MARCHA",
+              "texto": "EN MARCHA",
+              "calidad": "ok",
+              "motivo": "",
+              "valor_plc": 1,
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "DB_DATA.ESTADO_MAQUINA",
+                "tag_backend": "DB23.ESTADO_MAQUINA",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              },
+              "nota": "polaridad 0/1 por confirmar en el PLC"
+            }
+          ]
+        },
+        {
+          "codigo": "D03",
+          "nombre": "Texto de estado «En marcha desde hh:mm",
+          "orden": 2,
+          "campos": [
+            {
+              "codigo": "texto_de_estado_en_marcha_desde_hh_mm",
+              "nombre": "Texto de estado «En marcha desde hh:mm»",
+              "tipo": "calculado",
+              "rol": "",
+              "variable": "",
+              "unidad": "",
+              "formato": "",
+              "valor": "2026-12-02T12:56:48-05:00",
+              "texto": "En marcha desde 12:56",
+              "calidad": "ok",
+              "motivo": "",
+              "calculo": "texto_estado",
+              "ref": "",
+              "estado": "EN MARCHA"
+            }
+          ]
+        },
+        {
+          "codigo": "D04",
+          "nombre": "Texto bajo el nombre: «Línea … · PLC … · DB_DATA",
+          "orden": 3,
+          "campos": [
+            {
+              "codigo": "texto_bajo_el_nombre_linea_plc_db_data",
+              "nombre": "Texto bajo el nombre: «Línea … · PLC … · DB_DATA»",
+              "tipo": "interfaz",
+              "rol": "",
+              "variable": "",
+              "unidad": "",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "interfaz",
+              "motivo": ""
+            }
+          ]
+        },
+        {
+          "codigo": "D05",
+          "nombre": "Botón \"Ver histórico\"",
+          "orden": 4,
+          "campos": [
+            {
+              "codigo": "boton_ver_historico",
+              "nombre": "Botón \"Ver histórico\"",
+              "tipo": "interfaz",
+              "rol": "",
+              "variable": "",
+              "unidad": "",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "interfaz",
+              "motivo": ""
+            }
+          ]
+        },
+        {
+          "codigo": "D06",
+          "nombre": "Botón \"Exportar datos\"",
+          "orden": 5,
+          "campos": [
+            {
+              "codigo": "boton_exportar_datos",
+              "nombre": "Botón \"Exportar datos\"",
+              "tipo": "interfaz",
+              "rol": "",
+              "variable": "",
+              "unidad": "",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "interfaz",
+              "motivo": ""
+            }
+          ]
+        },
+        {
+          "codigo": "D07",
+          "nombre": "VELOCIDAD DE MÁQUINA",
+          "orden": 6,
+          "campos": [
+            {
+              "codigo": "recuadro_1_velocidad_de_maquina_valor_actual",
+              "nombre": "RECUADRO 1 · VELOCIDAD DE MÁQUINA · Valor actual",
+              "tipo": "tag",
+              "rol": "velocidad_principal",
+              "variable": "vel_maquina",
+              "unidad": "m/min",
+              "formato": "",
+              "valor": 33.2,
+              "texto": "33.2 m/min",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
+                "tag_backend": "DB100.VELOCIDAD_1",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "recuadro_1_velocidad_de_maquina_promedio_del_turno",
+              "nombre": "RECUADRO 1 · VELOCIDAD DE MÁQUINA · Promedio del turno",
+              "tipo": "calculado",
+              "rol": "",
+              "variable": "",
+              "unidad": "m/min",
+              "formato": "",
+              "valor": 33.2,
+              "texto": "33.20 m/min",
+              "calidad": "ok",
+              "motivo": "",
+              "calculo": "promedio_turno",
+              "ref": "vel_maquina",
+              "detalle": {
+                "muestras": 13,
+                "promedio": 33.2,
+                "minimo": 33.2,
+                "maximo": 33.2,
+                "desde": "2026-12-02T12:56:48-05:00",
+                "turno": 1
+              },
+              "nota": "promedio en memoria desde el inicio del turno o del servicio"
+            }
+          ]
+        },
+        {
+          "codigo": "D08",
+          "nombre": "VELOCIDAD BANDA ENFR.",
+          "orden": 7,
+          "campos": [
+            {
+              "codigo": "recuadro_2_velocidad_banda_enfr_valor_actual",
+              "nombre": "RECUADRO 2 · VELOCIDAD BANDA ENFR. · Valor actual",
+              "tipo": "no_necesario",
+              "rol": "",
+              "variable": "",
+              "unidad": "m/min",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "no_necesario",
+              "motivo": "sin fuente equivalente en el proyecto TIA"
+            },
+            {
+              "codigo": "recuadro_2_subtexto_lectura_en_tiempo_real",
+              "nombre": "RECUADRO 2 · Subtexto «Lectura en tiempo real»",
+              "tipo": "interfaz",
+              "rol": "",
+              "variable": "",
+              "unidad": "",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "interfaz",
+              "motivo": ""
+            }
+          ]
+        },
+        {
+          "codigo": "D09",
+          "nombre": "ESTIRAMIENTO",
+          "orden": 8,
+          "campos": [
+            {
+              "codigo": "recuadro_3_estiramiento_valor_actual",
+              "nombre": "RECUADRO 3 · ESTIRAMIENTO · Valor actual",
+              "tipo": "no_necesario",
+              "rol": "",
+              "variable": "",
+              "unidad": "adimensional",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "no_necesario",
+              "motivo": "sin fuente equivalente en el proyecto TIA"
+            }
+          ]
+        },
+        {
+          "codigo": "D10",
+          "nombre": "HORAS DE TRABAJO",
+          "orden": 9,
+          "campos": [
+            {
+              "codigo": "recuadro_4_horas_de_trabajo_turno_seleccionado_t1_t2_t3",
+              "nombre": "RECUADRO 4 · HORAS DE TRABAJO · Turno seleccionado (T1 / T2 / T3)",
+              "tipo": "turno",
+              "rol": "horas_marcha_turno",
+              "variable": "horas_marcha_turno",
+              "unidad": "h",
+              "formato": "",
+              "valor": 4.4,
+              "texto": "4.40 h",
+              "calidad": "ok",
+              "motivo": "",
+              "turno": 1,
+              "por_turno": {
+                "T1": 4.4,
+                "T2": 7.8,
+                "T3": 7.5
+              },
+              "fuentes": {
+                "T1": {
+                  "tag": "TOT_HORAS.TOT_HORAS[0]",
+                  "texto": "4.40 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                },
+                "T2": {
+                  "tag": "TOT_HORAS.TOT_HORAS[2]",
+                  "texto": "7.80 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                },
+                "T3": {
+                  "tag": "TOT_HORAS.TOT_HORAS[4]",
+                  "texto": "7.50 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                }
+              }
+            },
+            {
+              "codigo": "recuadro_4_subtexto_horas_de_pausa_del_turno_seleccionado",
+              "nombre": "RECUADRO 4 · Subtexto: horas de pausa del turno seleccionado",
+              "tipo": "turno",
+              "rol": "horas_detenida_turno",
+              "variable": "horas_detenida_turno",
+              "unidad": "h",
+              "formato": "",
+              "valor": 0.7,
+              "texto": "0.70 h",
+              "calidad": "ok",
+              "motivo": "",
+              "turno": 1,
+              "por_turno": {
+                "T1": 0.7,
+                "T2": 0.2,
+                "T3": 0.5
+              },
+              "fuentes": {
+                "T1": {
+                  "tag": "TOT_HORAS.TOT_HORAS[1]",
+                  "texto": "0.70 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                },
+                "T2": {
+                  "tag": "TOT_HORAS.TOT_HORAS[3]",
+                  "texto": "0.20 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                },
+                "T3": {
+                  "tag": "TOT_HORAS.TOT_HORAS[5]",
+                  "texto": "0.50 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                }
+              }
+            }
+          ]
+        },
+        {
+          "codigo": "D11",
+          "nombre": "HORÓMETRO · Valor acumulado",
+          "orden": 10,
+          "campos": [
+            {
+              "codigo": "recuadro_5_horometro_valor_acumulado",
+              "nombre": "RECUADRO 5 · HORÓMETRO · Valor acumulado",
+              "tipo": "tag",
+              "rol": "horometro",
+              "variable": "horometro",
+              "unidad": "h",
+              "formato": "",
+              "valor": 9120.0,
+              "texto": "9 120.00 h",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "TOT_HORAS.HOROMETRO_ON",
+                "tag_backend": "DB107.HOROMETRO_ON",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            }
+          ]
+        },
+        {
+          "codigo": "D12",
+          "nombre": "Gráfico \"Estado de máquina · encendido / apagado\"",
+          "orden": 11,
+          "campos": [
+            {
+              "codigo": "grafico_estado_de_maquina_encendido_apagado",
+              "nombre": "Gráfico \"Estado de máquina · encendido / apagado\"",
+              "tipo": "estado",
+              "rol": "estado",
+              "variable": "estado_maquina",
+              "unidad": "",
+              "formato": "",
+              "valor": "EN MARCHA",
+              "texto": "EN MARCHA",
+              "calidad": "ok",
+              "motivo": "",
+              "valor_plc": 1,
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "DB_DATA.ESTADO_MAQUINA",
+                "tag_backend": "DB23.ESTADO_MAQUINA",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              },
+              "nota": "polaridad 0/1 por confirmar en el PLC"
+            },
+            {
+              "codigo": "grafico_de_estado_selector_1_h_2_h_8_h_turno_24_h",
+              "nombre": "Gráfico de estado · Selector «1 h / 2 h / 8 h / Turno / 24 h»",
+              "tipo": "interfaz",
+              "rol": "",
+              "variable": "",
+              "unidad": "",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "interfaz",
+              "motivo": ""
+            }
+          ]
+        },
+        {
+          "codigo": "D13",
+          "nombre": "Gráfico «Velocidad de máquina (m/min)» · Serie «Vel. máquina",
+          "orden": 12,
+          "campos": [
+            {
+              "codigo": "grafico_velocidad_de_maquina_m_min_serie_vel_maquina",
+              "nombre": "Gráfico «Velocidad de máquina (m/min)» · Serie «Vel. máquina»",
+              "tipo": "tag",
+              "rol": "velocidad_principal",
+              "variable": "vel_maquina",
+              "unidad": "m/min",
+              "formato": "",
+              "valor": 33.2,
+              "texto": "33.2 m/min",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
+                "tag_backend": "DB100.VELOCIDAD_1",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "grafico_velocidad_de_maquina_m_min_serie_vel_alimentacion",
+              "nombre": "Gráfico «Velocidad de máquina (m/min)» · Serie «Vel. alimentación»",
+              "tipo": "no_necesario",
+              "rol": "",
+              "variable": "",
+              "unidad": "m/min",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "no_necesario",
+              "motivo": "sin fuente equivalente en el proyecto TIA"
+            },
+            {
+              "codigo": "pie_del_grafico_valor_actual_vel_maquina",
+              "nombre": "Pie del gráfico · Valor actual · Vel. máquina",
+              "tipo": "tag",
+              "rol": "velocidad_principal",
+              "variable": "vel_maquina",
+              "unidad": "m/min",
+              "formato": "",
+              "valor": 33.2,
+              "texto": "33.2 m/min",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
+                "tag_backend": "DB100.VELOCIDAD_1",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "pie_del_grafico_valor_actual_vel_alimentacion",
+              "nombre": "Pie del gráfico · Valor actual · Vel. alimentación",
+              "tipo": "no_necesario",
+              "rol": "",
+              "variable": "",
+              "unidad": "m/min",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "no_necesario",
+              "motivo": "sin fuente equivalente en el proyecto TIA"
+            },
+            {
+              "codigo": "pie_del_grafico_max_ventana",
+              "nombre": "Pie del gráfico · Máx. ventana",
+              "tipo": "calculado",
+              "rol": "",
+              "variable": "",
+              "unidad": "m/min",
+              "formato": "",
+              "valor": 33.2,
+              "texto": "33.2 m/min",
+              "calidad": "ok",
+              "motivo": "",
+              "calculo": "max_ventana",
+              "ref": "",
+              "detalle": {
+                "desde": "2026-12-02T12:56:48-05:00",
+                "muestras": 13,
+                "turno": 1
+              },
+              "nota": "ventana = desde el inicio del turno o del servicio; para otra ventana, GET /historico/resumen (velocidad.max / velocidad.min_en_marcha)"
+            },
+            {
+              "codigo": "pie_del_grafico_min_en_marcha",
+              "nombre": "Pie del gráfico · Mín. en marcha",
+              "tipo": "calculado",
+              "rol": "",
+              "variable": "",
+              "unidad": "m/min",
+              "formato": "",
+              "valor": 33.2,
+              "texto": "33.2 m/min",
+              "calidad": "ok",
+              "motivo": "",
+              "calculo": "min_en_marcha",
+              "ref": "",
+              "detalle": {
+                "desde": "2026-12-02T12:56:48-05:00",
+                "muestras": 13,
+                "turno": 1
+              },
+              "nota": "ventana = desde el inicio del turno o del servicio; para otra ventana, GET /historico/resumen (velocidad.max / velocidad.min_en_marcha)"
+            },
+            {
+              "codigo": "pie_del_grafico_muestreo_y_registro_en_base_de_datos",
+              "nombre": "Pie del gráfico · Muestreo y registro en base de datos",
+              "tipo": "interfaz",
+              "rol": "",
+              "variable": "",
+              "unidad": "",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "interfaz",
+              "motivo": ""
+            }
+          ]
+        },
+        {
+          "codigo": "D14",
+          "nombre": "Turnos de hoy · Fecha",
+          "orden": 13,
+          "campos": [
+            {
+              "codigo": "turnos_de_hoy_fecha",
+              "nombre": "Turnos de hoy · Fecha",
+              "tipo": "interfaz",
+              "rol": "",
+              "variable": "",
+              "unidad": "dd/mm/aaaa",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "interfaz",
+              "motivo": ""
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_1_horario",
+              "nombre": "Turnos de hoy · Turno 1 · Horario",
+              "tipo": "rango_horario",
+              "rol": "",
+              "variable": "turno1_inicio",
+              "unidad": "",
+              "formato": "hh:mm",
+              "valor": {
+                "inicio": "06:00",
+                "fin": "14:00"
+              },
+              "texto": "06:00 – 14:00",
+              "calidad": "ok",
+              "motivo": ""
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_1_indicador_en_curso",
+              "nombre": "Turnos de hoy · Turno 1 · indicador «en curso»",
+              "tipo": "tag",
+              "rol": "",
+              "variable": "turno1_activo",
+              "unidad": "",
+              "formato": "",
+              "valor": true,
+              "texto": "Sí",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "DB_DATA.TURNO1_ACT",
+                "tag_backend": "DB23.TURNO1_ACT",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_1_trabajo",
+              "nombre": "Turnos de hoy · Turno 1 · TRABAJO",
+              "tipo": "tag",
+              "rol": "",
+              "variable": "horas_marcha_t1",
+              "unidad": "h",
+              "formato": "",
+              "valor": 4.4,
+              "texto": "4.40 h",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "TOT_HORAS.TOT_HORAS[0]",
+                "tag_backend": "DB107.TOT_HORAS[0]",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_1_pausa",
+              "nombre": "Turnos de hoy · Turno 1 · PAUSA",
+              "tipo": "tag",
+              "rol": "",
+              "variable": "horas_detenida_t1",
+              "unidad": "h",
+              "formato": "",
+              "valor": 0.7,
+              "texto": "0.70 h",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "TOT_HORAS.TOT_HORAS[1]",
+                "tag_backend": "DB107.TOT_HORAS[1]",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_1_produccion",
+              "nombre": "Turnos de hoy · Turno 1 · PRODUCCIÓN",
+              "tipo": "no_necesario",
+              "rol": "",
+              "variable": "",
+              "unidad": "m",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "no_necesario",
+              "motivo": "sin fuente equivalente en el proyecto TIA"
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_2_horario",
+              "nombre": "Turnos de hoy · Turno 2 · Horario",
+              "tipo": "rango_horario",
+              "rol": "",
+              "variable": "turno2_inicio",
+              "unidad": "",
+              "formato": "hh:mm",
+              "valor": {
+                "inicio": "14:00",
+                "fin": "22:00"
+              },
+              "texto": "14:00 – 22:00",
+              "calidad": "ok",
+              "motivo": ""
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_2_indicador_en_curso",
+              "nombre": "Turnos de hoy · Turno 2 · indicador «en curso»",
+              "tipo": "tag",
+              "rol": "",
+              "variable": "turno2_activo",
+              "unidad": "",
+              "formato": "",
+              "valor": false,
+              "texto": "No",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "DB_DATA.TURNO2_ACT",
+                "tag_backend": "DB23.TURNO2_ACT",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_2_trabajo",
+              "nombre": "Turnos de hoy · Turno 2 · TRABAJO",
+              "tipo": "tag",
+              "rol": "",
+              "variable": "horas_marcha_t2",
+              "unidad": "h",
+              "formato": "",
+              "valor": 7.8,
+              "texto": "7.80 h",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "TOT_HORAS.TOT_HORAS[2]",
+                "tag_backend": "DB107.TOT_HORAS[2]",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_2_pausa",
+              "nombre": "Turnos de hoy · Turno 2 · PAUSA",
+              "tipo": "tag",
+              "rol": "",
+              "variable": "horas_detenida_t2",
+              "unidad": "h",
+              "formato": "",
+              "valor": 0.2,
+              "texto": "0.20 h",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "TOT_HORAS.TOT_HORAS[3]",
+                "tag_backend": "DB107.TOT_HORAS[3]",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_2_produccion",
+              "nombre": "Turnos de hoy · Turno 2 · PRODUCCIÓN",
+              "tipo": "no_necesario",
+              "rol": "",
+              "variable": "",
+              "unidad": "m",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "no_necesario",
+              "motivo": "sin fuente equivalente en el proyecto TIA"
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_3_horario",
+              "nombre": "Turnos de hoy · Turno 3 · Horario",
+              "tipo": "rango_horario",
+              "rol": "",
+              "variable": "turno3_inicio",
+              "unidad": "",
+              "formato": "hh:mm",
+              "valor": {
+                "inicio": "22:00",
+                "fin": "06:00"
+              },
+              "texto": "22:00 – 06:00",
+              "calidad": "ok",
+              "motivo": ""
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_3_indicador_en_curso",
+              "nombre": "Turnos de hoy · Turno 3 · indicador «en curso»",
+              "tipo": "tag",
+              "rol": "",
+              "variable": "turno3_activo",
+              "unidad": "",
+              "formato": "",
+              "valor": false,
+              "texto": "No",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "DB_DATA.TURNO3_ACT",
+                "tag_backend": "DB23.TURNO3_ACT",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_3_trabajo",
+              "nombre": "Turnos de hoy · Turno 3 · TRABAJO",
+              "tipo": "tag",
+              "rol": "",
+              "variable": "horas_marcha_t3",
+              "unidad": "h",
+              "formato": "",
+              "valor": 7.5,
+              "texto": "7.50 h",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "TOT_HORAS.TOT_HORAS[4]",
+                "tag_backend": "DB107.TOT_HORAS[4]",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_3_pausa",
+              "nombre": "Turnos de hoy · Turno 3 · PAUSA",
+              "tipo": "tag",
+              "rol": "",
+              "variable": "horas_detenida_t3",
+              "unidad": "h",
+              "formato": "",
+              "valor": 0.5,
+              "texto": "0.50 h",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "TOT_HORAS.TOT_HORAS[5]",
+                "tag_backend": "DB107.TOT_HORAS[5]",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_3_produccion",
+              "nombre": "Turnos de hoy · Turno 3 · PRODUCCIÓN",
+              "tipo": "no_necesario",
+              "rol": "",
+              "variable": "",
+              "unidad": "m",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "no_necesario",
+              "motivo": "sin fuente equivalente en el proyecto TIA"
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_total_trabajo",
+              "nombre": "Turnos de hoy · Turno total · TRABAJO",
+              "tipo": "calculado",
+              "rol": "",
+              "variable": "",
+              "unidad": "h",
+              "formato": "",
+              "valor": 19.7,
+              "texto": "19.70 h",
+              "calidad": "ok",
+              "motivo": "",
+              "calculo": "suma_turnos",
+              "ref": "horas_marcha",
+              "detalle": {
+                "T1": 4.4,
+                "T2": 7.8,
+                "T3": 7.5
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_total_pausa",
+              "nombre": "Turnos de hoy · Turno total · PAUSA",
+              "tipo": "calculado",
+              "rol": "",
+              "variable": "",
+              "unidad": "h",
+              "formato": "",
+              "valor": 1.4,
+              "texto": "1.40 h",
+              "calidad": "ok",
+              "motivo": "",
+              "calculo": "suma_turnos",
+              "ref": "horas_detenida",
+              "detalle": {
+                "T1": 0.7,
+                "T2": 0.2,
+                "T3": 0.5
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_turno_total_produccion",
+              "nombre": "Turnos de hoy · Turno total · PRODUCCIÓN",
+              "tipo": "no_necesario",
+              "rol": "",
+              "variable": "",
+              "unidad": "m",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "no_necesario",
+              "motivo": "sin fuente equivalente en el proyecto TIA"
+            }
+          ]
+        },
+        {
+          "codigo": "D15",
+          "nombre": "Turnos de hoy · «Totales acumulados (mes)» · trabajo (h)",
+          "orden": 14,
+          "campos": [
+            {
+              "codigo": "turnos_de_hoy_totales_acumulados_mes_trabajo_h",
+              "nombre": "Turnos de hoy · «Totales acumulados (mes)» · trabajo (h)",
+              "tipo": "calculado",
+              "rol": "",
+              "variable": "",
+              "unidad": "h",
+              "formato": "",
+              "valor": 35.45,
+              "texto": "35.45 h",
+              "calidad": "ok",
+              "motivo": "",
+              "calculo": "totales_mes",
+              "ref": "",
+              "detalle": {
+                "desde": "2026-12-01T00:00:00",
+                "hasta": "2026-12-02T12:57:00",
+                "detenida": 1.5
+              }
+            },
+            {
+              "codigo": "turnos_de_hoy_totales_acumulados_mes_produccion_m",
+              "nombre": "Turnos de hoy · «Totales acumulados (mes)» · producción (m)",
+              "tipo": "no_necesario",
+              "rol": "",
+              "variable": "",
+              "unidad": "m",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "no_necesario",
+              "motivo": "sin fuente equivalente en el proyecto TIA"
+            }
+          ]
+        },
+        {
+          "codigo": "D16",
+          "nombre": "Turnos de hoy · barra «Disponibilidad del turno",
+          "orden": 15,
+          "campos": [
+            {
+              "codigo": "turnos_de_hoy_barra_disponibilidad_del_turno",
+              "nombre": "Turnos de hoy · barra «Disponibilidad del turno»",
+              "tipo": "turno",
+              "rol": "disponibilidad_turno",
+              "variable": "disponibilidad_turno",
+              "unidad": "%",
+              "formato": "porcentaje",
+              "valor": 86.3,
+              "texto": "86.3 %",
+              "calidad": "ok",
+              "motivo": "",
+              "turno": 1,
+              "por_turno": {
+                "T1": 86.3,
+                "T2": 97.5,
+                "T3": 93.7
+              },
+              "fuentes": {
+                "T1": {
+                  "tag": "DB_TOT_TURNO1.PORCENTAJE_ON",
+                  "texto": "86.3 %",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                },
+                "T2": {
+                  "tag": "DB_TOT_TURNO2.PORCENTAJE_ON",
+                  "texto": "97.5 %",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                },
+                "T3": {
+                  "tag": "DB_TOT_TURNO3.PORCENTAJE_ON",
+                  "texto": "93.7 %",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                }
+              }
+            }
+          ]
+        },
+        {
+          "codigo": "D17",
+          "nombre": "Estado de máquina",
+          "orden": 16,
+          "campos": [
+            {
+              "codigo": "variables_monitoreadas_fila_estado_de_maquina",
+              "nombre": "Variables monitoreadas · fila «Estado de máquina»",
+              "tipo": "estado",
+              "rol": "estado",
+              "variable": "estado_maquina",
+              "unidad": "",
+              "formato": "",
+              "valor": "EN MARCHA",
+              "texto": "EN MARCHA",
+              "calidad": "ok",
+              "motivo": "",
+              "valor_plc": 1,
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "DB_DATA.ESTADO_MAQUINA",
+                "tag_backend": "DB23.ESTADO_MAQUINA",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              },
+              "nota": "polaridad 0/1 por confirmar en el PLC"
+            }
+          ]
+        },
+        {
+          "codigo": "D18",
+          "nombre": "Velocidad de máquina",
+          "orden": 17,
+          "campos": [
+            {
+              "codigo": "variables_monitoreadas_fila_velocidad_de_maquina",
+              "nombre": "Variables monitoreadas · fila «Velocidad de máquina»",
+              "tipo": "tag",
+              "rol": "velocidad_principal",
+              "variable": "vel_maquina",
+              "unidad": "m/min",
+              "formato": "",
+              "valor": 33.2,
+              "texto": "33.2 m/min",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
+                "tag_backend": "DB100.VELOCIDAD_1",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            }
+          ]
+        },
+        {
+          "codigo": "D19",
+          "nombre": "Velocidad de alimentación",
+          "orden": 18,
+          "campos": [
+            {
+              "codigo": "variables_monitoreadas_fila_velocidad_de_alimentacion",
+              "nombre": "Variables monitoreadas · fila «Velocidad de alimentación»",
+              "tipo": "no_necesario",
+              "rol": "",
+              "variable": "",
+              "unidad": "m/min",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "no_necesario",
+              "motivo": "sin fuente equivalente en el proyecto TIA"
+            }
+          ]
+        },
+        {
+          "codigo": "D20",
+          "nombre": "Estiramiento",
+          "orden": 19,
+          "campos": [
+            {
+              "codigo": "variables_monitoreadas_fila_estiramiento",
+              "nombre": "Variables monitoreadas · fila «Estiramiento»",
+              "tipo": "no_necesario",
+              "rol": "",
+              "variable": "",
+              "unidad": "adimensional",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "no_necesario",
+              "motivo": "sin fuente equivalente en el proyecto TIA"
+            }
+          ]
+        },
+        {
+          "codigo": "D21",
+          "nombre": "Horas de trabajo (T1, T2, T3)",
+          "orden": 20,
+          "campos": [
+            {
+              "codigo": "variables_monitoreadas_fila_horas_de_trabajo_t1_t2_t3",
+              "nombre": "Variables monitoreadas · fila «Horas de trabajo (T1, T2, T3)»",
+              "tipo": "turno",
+              "rol": "horas_marcha_turno",
+              "variable": "horas_marcha_turno",
+              "unidad": "h",
+              "formato": "",
+              "valor": 4.4,
+              "texto": "4.40 h",
+              "calidad": "ok",
+              "motivo": "",
+              "turno": 1,
+              "por_turno": {
+                "T1": 4.4,
+                "T2": 7.8,
+                "T3": 7.5
+              },
+              "fuentes": {
+                "T1": {
+                  "tag": "TOT_HORAS.TOT_HORAS[0]",
+                  "texto": "4.40 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                },
+                "T2": {
+                  "tag": "TOT_HORAS.TOT_HORAS[2]",
+                  "texto": "7.80 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                },
+                "T3": {
+                  "tag": "TOT_HORAS.TOT_HORAS[4]",
+                  "texto": "7.50 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                }
+              }
+            }
+          ]
+        },
+        {
+          "codigo": "D22",
+          "nombre": "Horas de pausa (T1, T2, T3)",
+          "orden": 21,
+          "campos": [
+            {
+              "codigo": "variables_monitoreadas_fila_horas_de_pausa_t1_t2_t3",
+              "nombre": "Variables monitoreadas · fila «Horas de pausa (T1, T2, T3)»",
+              "tipo": "turno",
+              "rol": "horas_detenida_turno",
+              "variable": "horas_detenida_turno",
+              "unidad": "h",
+              "formato": "",
+              "valor": 0.7,
+              "texto": "0.70 h",
+              "calidad": "ok",
+              "motivo": "",
+              "turno": 1,
+              "por_turno": {
+                "T1": 0.7,
+                "T2": 0.2,
+                "T3": 0.5
+              },
+              "fuentes": {
+                "T1": {
+                  "tag": "TOT_HORAS.TOT_HORAS[1]",
+                  "texto": "0.70 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                },
+                "T2": {
+                  "tag": "TOT_HORAS.TOT_HORAS[3]",
+                  "texto": "0.20 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                },
+                "T3": {
+                  "tag": "TOT_HORAS.TOT_HORAS[5]",
+                  "texto": "0.50 h",
+                  "resuelto": "db_simbolico",
+                  "valida": true
+                }
+              }
+            }
+          ]
+        },
+        {
+          "codigo": "D24",
+          "nombre": "Horómetro",
+          "orden": 22,
+          "campos": [
+            {
+              "codigo": "variables_monitoreadas_fila_horometro",
+              "nombre": "Variables monitoreadas · fila «Horómetro»",
+              "tipo": "tag",
+              "rol": "horometro",
+              "variable": "horometro",
+              "unidad": "h",
+              "formato": "",
+              "valor": 9120.0,
+              "texto": "9 120.00 h",
+              "calidad": "ok",
+              "motivo": "",
+              "fuente": {
+                "plc": "R1A-PLC",
+                "tag": "TOT_HORAS.HOROMETRO_ON",
+                "tag_backend": "DB107.HOROMETRO_ON",
+                "resuelto": "db_simbolico",
+                "antiguedad_s": 12.7
+              }
+            }
+          ]
+        },
+        {
+          "codigo": "D25",
+          "nombre": "Pie \"Origen: PLC … · lectura 1 s · retención 5 años\"",
+          "orden": 23,
+          "campos": [
+            {
+              "codigo": "pie_origen_plc_lectura_1_s_retencion_5_anos",
+              "nombre": "Pie \"Origen: PLC … · lectura 1 s · retención 5 años\"",
+              "tipo": "interfaz",
+              "rol": "",
+              "variable": "",
+              "unidad": "",
+              "formato": "",
+              "valor": null,
+              "texto": "—",
+              "calidad": "interfaz",
+              "motivo": ""
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

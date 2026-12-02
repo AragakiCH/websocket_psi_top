@@ -22,7 +22,7 @@ from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from app.api.deps import auditar, con_bd, exigir_api_key, repos_de
+from app.api.deps import auditar, con_bd, exigir_api_key, repos_de, sesion_de, sesiones_de
 
 router = APIRouter()
 T_USU, T_TUR, T_VR, T_VRM = ["Usuarios"], ["Turnos"], ["Plc_VR (lecturas)"], ["VR_maquina"]
@@ -70,6 +70,17 @@ async def usuarios_listar(request: Request, rol: str = "", estado: Optional[bool
     return await repos_de(request).usuarios.listar(rol, estado, buscar, limite, pagina)
 
 
+@router.get("/usuarios/yo", tags=T_USU, summary="Quién soy (el usuario del token)",
+            description="Con `Authorization: Bearer <token>` devuelve `{id, nombre, correo, rol, expira}`; "
+                        "401 si no hay token, no vale o caducó. Sirve para comprobar al abrir la app si la sesión "
+                        "guardada sigue viva. No toca la base de datos.")
+async def usuarios_yo(request: Request):
+    sesion = sesion_de(request)
+    if sesion is None:
+        raise HTTPException(401, "Sin sesión: falta el token, no es válido o caducó.")
+    return sesion
+
+
 @router.get("/usuarios/{id_}", tags=T_USU, summary="Ver un usuario")
 @con_bd
 async def usuarios_ver(request: Request, id_: int):
@@ -111,15 +122,21 @@ async def usuarios_borrar(request: Request, id_: int, usuario: str = Depends(exi
     return {"ok": True}
 
 
-@router.post("/usuarios/verificar", tags=T_USU, summary="Comprobar correo + contraseña",
+@router.post("/usuarios/verificar", tags=T_USU, summary="Entrar: comprobar correo + contraseña y obtener el token",
              description="Devuelve el usuario (sin contraseña) si coinciden y está activo; 401 si no. "
-                         "Actualiza `ultimo_acceso`. Es la pieza con la que una capa de login "
-                         "futura puede apoyarse.")
+                         "Actualiza `ultimo_acceso`. Además entrega la SESIÓN: `token`, `token_tipo` (`Bearer`), "
+                         "`expira` (hora local) y `expira_en_s`. El token se manda después en "
+                         "`Authorization: Bearer <token>` (REST) o en `/ws?token=<token>`, y vale donde vale la "
+                         "clave de API. Caduca a las `PLC_TOKEN_HORAS` (12 por defecto).")
 @con_bd
 async def usuarios_verificar(request: Request, cuerpo: Credenciales):
     u = await repos_de(request).usuarios.verificar(cuerpo.correo, cuerpo.contrasena)
     if u is None:
         raise HTTPException(401, "Correo o contraseña incorrectos, o usuario inactivo.")
+    ses = sesiones_de(request)
+    if ses is not None:
+        u = {**u, **ses.emitir(u)}
+        auditar(request, "usuarios.entrar", str(u.get("nombre") or u.get("correo") or ""), str(u.get("id")))
     return u
 
 

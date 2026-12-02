@@ -1,0 +1,30 @@
+{
+  "peticion": "GET /historico/produccion-diaria?maquina=I1A&maquina=R1A&desde=2026-11-30T00:00:00&hasta=2026-12-02T12:56:42",
+  "status": 200,
+  "respuesta": [
+    {
+      "fecha": "2026-11-30",
+      "maquina": "I1A",
+      "produccion_m": 16044.0,
+      "motivo": null
+    },
+    {
+      "fecha": "2026-12-01",
+      "maquina": "I1A",
+      "produccion_m": 16044.0,
+      "motivo": null
+    },
+    {
+      "fecha": "2026-12-02",
+      "maquina": "I1A",
+      "produccion_m": 8688.0,
+      "motivo": null
+    },
+    {
+      "fecha": null,
+      "maquina": "R1A",
+      "produccion_m": null,
+      "motivo": "la máquina no tiene contadores de producción en el modelo"
+    }
+  ]
+}

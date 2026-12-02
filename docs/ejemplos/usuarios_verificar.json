@@ -1,0 +1,17 @@
+{
+  "peticion": "POST /usuarios/verificar  {\"correo\": \"ana.torres@psi-tops.example\", \"contrasena\": \"…\"}",
+  "status": 200,
+  "respuesta": {
+    "id": 3,
+    "nombre": "Ana Torres",
+    "correo": "ana.torres@psi-tops.example",
+    "rol": "supervisor",
+    "fecha_creacion": "2026-11-20T09:15:00",
+    "ultimo_acceso": "2026-12-02T12:56:42",
+    "estado": true,
+    "token": "gAAAAABrEFvt_U0TVTlMFf-DiymtoQS-PXQ__-PtZegd…",
+    "token_tipo": "Bearer",
+    "expira": "2026-12-03T00:57:01",
+    "expira_en_s": 43200
+  }
+}

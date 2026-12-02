@@ -87,7 +87,8 @@ Roles: `admin` · `supervisor` · `operador`.
 | POST | `/usuarios` | `{"nombre"?,"correo"?,"contrasena"?,"rol"?,"estado"?}` (todo opcional; `{}` vale) | 201 + usuario |
 | PUT | `/usuarios/{id}` | cualquiera de `nombre, correo, contrasena, rol, estado` | usuario |
 | DELETE | `/usuarios/{id}` | | `{"ok": true}` (409 si tiene turnos/lecturas: desactívalo) |
-| POST | `/usuarios/verificar` | `{"correo","contrasena"}` | usuario si coincide y está activo; 401 si no. Actualiza `ultimo_acceso` |
+| POST | `/usuarios/verificar` | `{"correo","contrasena"}` | usuario si coincide y está activo; 401 si no. Actualiza `ultimo_acceso`. Desde la v1.6.0 añade la sesión: `token`, `token_tipo`, `expira`, `expira_en_s` (ver `API.md` → Autenticación) |
+| GET | `/usuarios/yo` | cabecera `Authorization: Bearer <token>` | `{id, nombre, correo, rol, expira}` del token; 401 si no vale o caducó |
 
 ```bash
 curl -X POST http://NAS:8000/usuarios -H "X-API-Key: …" -H "Content-Type: application/json" \

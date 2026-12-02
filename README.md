@@ -152,7 +152,8 @@ app/
     db_routes.py            /db/conexion (vive en el backend) /db/tablas
     crud_routes.py          /usuarios /turnos /plc-vr /vr-maquina /maquinas (catálogo de planta)
     planta_routes.py        /planta (modelo, estado ordenado, PLC lógicos, importar Excel, historizar, BD)
-    historico_routes.py     /historico (qué tags se guardan en la BD, iniciar/detener)
+    historico_routes.py     /historico (qué se guarda en la BD: grabado manual y automático del modelo,
+                            retención) y sus consultas (/historico/serie, /resumen, /paradas…)
     export_routes.py        /export/variables /export/excel (elegir variables o todo) /export/grabaciones /export/ficheros
     siemens_routes.py       /siemens/identificar /sondear-dbs /importar /importar-archivo (PDF de TIA) /validar-tags
     ethernetip_routes.py    /ethernetip/identificar /leer-assembly /probar-conexion /validar-tags
@@ -232,6 +233,7 @@ en [`docs/API.md`](docs/API.md).
 | [`docs/EXTENDER.md`](docs/EXTENDER.md) | Cómo añadir un driver (Modbus…), un observador (historizador) o tu propio sistema de usuarios |
 | [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md) | Servicio de Windows / systemd, carpeta de datos, copias de seguridad, problemas frecuentes |
 | [`docs/API_DB.md`](docs/API_DB.md) | Conexión con SQL Server (vive en el backend) y CRUD de Usuarios, Turnos, Plc_VR, VR_maquina |
-| [`docs/HISTORICO.md`](docs/HISTORICO.md) | Historizador PLC → BD, grabaciones y Excel, intervalo de muestreo por variable, `plc_id` = IP |
+| [`docs/HISTORICO.md`](docs/HISTORICO.md) | Historizador PLC → BD (manual y automático del modelo de planta), retención, series y resumen del histórico, grabaciones y Excel, intervalo de muestreo por variable, `plc_id` = IP |
+| [`docs/ejemplos/`](docs/ejemplos/) | Una respuesta real (JSON completo) de cada endpoint de la v1.6.0, para conectar la app |
 | [`docs/PLANTA.md`](docs/PLANTA.md) | Modelo de planta: importar el Excel de equivalencias, PLC lógicos, estado EN MARCHA / DETENIDA / SIN COMUNICACIÓN / SIN ORIGEN, turnos, `GET /planta/estado`, catálogo en BD |
 | [`db/README.md`](db/README.md) | Base de datos SQL Server 2022 en el NAS (Container Station): esquema, despliegue, conexión, copias |

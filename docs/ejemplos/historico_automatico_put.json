@@ -1,0 +1,97 @@
+{
+  "peticion": "PUT /historico/automatico  {\"clases\": {\"velocidad\": {\"intervalo_s\": 10}}, \"variables\": {\"horometro\": {\"intervalo_s\": 300}}}",
+  "status": 200,
+  "respuesta": {
+    "activo": false,
+    "id_usuario": null,
+    "id_turnos": null,
+    "modo": "cambios",
+    "intervalo_ms": 1000,
+    "lote_max": 500,
+    "lote_s": 2.0,
+    "num_tags": 0,
+    "tags": [],
+    "cola": 0,
+    "encoladas": 41,
+    "insertadas": 41,
+    "descartadas": 0,
+    "no_numericas": 0,
+    "repetidas": 0,
+    "ultimo_insert": "2026-12-02T17:57:00.173396+00:00",
+    "ultimo_error": "",
+    "fichero": "/tmp/tmpv73_v6x9/historizador.json",
+    "automatico": {
+      "activo": true,
+      "grabando": true,
+      "motivo": "",
+      "vr_maquina": false,
+      "clases": {
+        "estado": {
+          "modo": "cambios",
+          "intervalo_s": 0,
+          "latido_s": 60,
+          "solo_si_cambia": true
+        },
+        "turno": {
+          "modo": "cambios",
+          "intervalo_s": 0,
+          "latido_s": 3600,
+          "solo_si_cambia": true
+        },
+        "velocidad": {
+          "modo": "muestreo",
+          "intervalo_s": 10,
+          "latido_s": 0,
+          "solo_si_cambia": false
+        },
+        "contador": {
+          "modo": "muestreo",
+          "intervalo_s": 60,
+          "latido_s": 900,
+          "solo_si_cambia": true
+        }
+      },
+      "variables": {
+        "horometro": {
+          "intervalo_s": 300
+        }
+      },
+      "num_tags": 152,
+      "por_clase": {
+        "estado": 10,
+        "velocidad": 15,
+        "contador": 103,
+        "turno": 24
+      },
+      "filas_dia_max": 281376,
+      "encoladas": 41,
+      "cedidas_a_manual": 0,
+      "plcs_sin_comunicacion": [
+        "172.16.50.14",
+        "172.16.50.16",
+        "172.16.50.20",
+        "172.16.50.22",
+        "172.16.50.24",
+        "172.16.50.26",
+        "172.16.50.52",
+        "172.16.50.58"
+      ],
+      "lista_actualizada": "2026-12-02T17:57:01.306323+00:00"
+    },
+    "retencion": {
+      "dias": 0,
+      "tamano_max_mb": 7000,
+      "cada_min": 60,
+      "ultima_revision": "",
+      "ultima_purga": {},
+      "error": ""
+    },
+    "almacenamiento": {
+      "filas": null,
+      "mb": null,
+      "bd_mb": null,
+      "limite_mb": null,
+      "motivo": "todavía no se ha consultado"
+    }
+  }
+}

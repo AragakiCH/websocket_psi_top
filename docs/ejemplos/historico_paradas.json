@@ -1,0 +1,51 @@
+{
+  "peticion": "GET /historico/paradas?maquina=I1A&maquina=R1A&desde=2026-12-01T00:00:00&hasta=2026-12-02T00:00:00",
+  "status": 200,
+  "respuesta": [
+    {
+      "maquina": "R1A",
+      "inicio": "2026-12-01T07:00:00",
+      "fin": "2026-12-01T07:40:00",
+      "duracion_s": 2400,
+      "turno": 1,
+      "en_curso": false,
+      "motivo": null
+    },
+    {
+      "maquina": "I1A",
+      "inicio": "2026-12-01T09:00:00",
+      "fin": "2026-12-01T09:20:00",
+      "duracion_s": 1200,
+      "turno": 1,
+      "en_curso": false,
+      "motivo": null
+    },
+    {
+      "maquina": "I1A",
+      "inicio": "2026-12-01T13:00:00",
+      "fin": "2026-12-01T13:05:00",
+      "duracion_s": 300,
+      "turno": 1,
+      "en_curso": false,
+      "motivo": null
+    },
+    {
+      "maquina": "R1A",
+      "inicio": "2026-12-01T15:00:00",
+      "fin": "2026-12-01T15:10:00",
+      "duracion_s": 600,
+      "turno": 2,
+      "en_curso": false,
+      "motivo": null
+    },
+    {
+      "maquina": "I1A",
+      "inicio": "2026-12-01T18:30:00",
+      "fin": "2026-12-01T19:15:00",
+      "duracion_s": 2700,
+      "turno": 2,
+      "en_curso": false,
+      "motivo": null
+    }
+  ]
+}

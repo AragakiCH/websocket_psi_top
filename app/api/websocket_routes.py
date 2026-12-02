@@ -9,6 +9,8 @@ Parámetros de query:
     api_key=<k>     obligatorio para el comando `write` si PLC_API_KEY está
                     configurada (la API WebSocket del navegador no admite
                     cabeceras personalizadas, por eso va en la URL).
+    token=<t>       sesión de usuario (el token de POST /usuarios/verificar):
+                    vale en lugar de api_key y pone la identidad.
     usuario=<nombre> identidad para la presencia y la auditoría (opcional).
 
 Al conectarse, el cliente recibe un `snapshot` con todos los PLCs y tags, y
@@ -36,7 +38,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
-from app.api.deps import clave_valida
+from app.api.deps import clave_valida, nombre_de_sesion
 from app.api.escritura_routes import ejecutar_escritura
 
 logger = logging.getLogger("websocket_routes")
@@ -81,14 +83,21 @@ async def _atender_escritura(websocket: WebSocket, msg: dict, usuario: str,
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket, plc: Optional[str] = None,
                              api_key: Optional[str] = None,
-                             usuario: Optional[str] = None) -> None:
+                             usuario: Optional[str] = None,
+                             token: Optional[str] = None) -> None:
     manager = websocket.app.state.manager
     plc_manager = websocket.app.state.plc_manager
     settings = websocket.app.state.settings
 
+    sesiones = getattr(websocket.app.state, "sesiones", None)
+    sesion = sesiones.validar(token) if (sesiones is not None and token) else None
     usuario = (usuario or "").strip()[:80]
-    autorizado = clave_valida(settings, api_key)
+    if sesion is not None and not usuario:
+        usuario = nombre_de_sesion(sesion)
+    autorizado = sesion is not None or clave_valida(settings, api_key)
     datos_usuario = {"usuario": usuario} if usuario else None
+    if datos_usuario is not None and sesion is not None:
+        datos_usuario.update({"id": sesion.get("id"), "rol": sesion.get("rol")})
 
     await manager.connect(websocket, plc_filter=plc, usuario=datos_usuario)
     try:

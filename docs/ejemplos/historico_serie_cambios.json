@@ -1,0 +1,54 @@
+{
+  "peticion": "GET /historico/serie?maquina=I1A&variable=estado_maquina&desde=2026-12-01T08:00:00&hasta=2026-12-01T20:00:00&agregacion=cambios",
+  "status": 200,
+  "respuesta": {
+    "desde": "2026-12-01T08:00:00",
+    "hasta": "2026-12-01T20:00:00",
+    "agregacion": "cambios",
+    "intervalo_s": null,
+    "series": [
+      {
+        "maquina": "I1A",
+        "maquina_datos": "I1A",
+        "variable": "estado_maquina",
+        "unidad": "",
+        "total": 721,
+        "puntos": [
+          {
+            "t": "2026-12-01T08:00:00",
+            "valor": 1.0,
+            "inicial": true,
+            "vigente_desde": "2026-12-01T07:59:00"
+          },
+          {
+            "t": "2026-12-01T09:00:00",
+            "valor": 0.0
+          },
+          {
+            "t": "2026-12-01T09:20:00",
+            "valor": 1.0
+          },
+          {
+            "t": "2026-12-01T13:00:00",
+            "valor": 0.0
+          },
+          {
+            "t": "2026-12-01T13:05:00",
+            "valor": 1.0
+          },
+          {
+            "t": "2026-12-01T18:30:00",
+            "valor": 0.0
+          },
+          {
+            "t": "2026-12-01T19:15:00",
+            "valor": 1.0
+          }
+        ],
+        "ultima_lectura": "2026-12-01T20:00:00",
+        "truncado": false,
+        "motivo": null
+      }
+    ]
+  }
+}

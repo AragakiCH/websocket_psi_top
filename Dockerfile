@@ -2,7 +2,7 @@
 #  PSI Top · backend Siemens (OPC UA + S7comm) -> WebSocket
 #  Imagen para Container Station (QNAP) o cualquier Docker x86_64 / arm64.
 #
-#  Construir:   docker build -t psi-top-backend:1.5.0 .
+#  Construir:   docker build -t psi-top-backend:1.6.0 .
 #  Ejecutar:    docker compose up -d     (ver docker-compose.yml)
 # ==========================================================================
 FROM python:3.12-slim

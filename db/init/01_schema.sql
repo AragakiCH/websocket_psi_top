@@ -267,7 +267,23 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Turnos_usuario' AND o
     CREATE INDEX IX_Turnos_usuario ON dbo.Turnos (id_usuario, inicio DESC);
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PlcVR_maquina_variable_fecha' AND object_id = OBJECT_ID(N'dbo.Plc_VR'))
-    CREATE INDEX IX_PlcVR_maquina_variable_fecha ON dbo.Plc_VR (maquina, variable, fecha_hora DESC);
+    CREATE INDEX IX_PlcVR_maquina_variable_fecha ON dbo.Plc_VR (maquina, variable, fecha_hora DESC) INCLUDE (valor);
+GO
+-- Bases creadas antes de la v1.6.0: el índice no llevaba `valor`. Con él, las series y los
+-- resúmenes del histórico (/historico/serie, /resumen…) se resuelven sin tocar la tabla.
+-- Es opcional (sin él todo funciona, más despacio) y se puede lanzar con la base en uso.
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PlcVR_maquina_variable_fecha' AND object_id = OBJECT_ID(N'dbo.Plc_VR'))
+   AND NOT EXISTS (SELECT 1
+                   FROM sys.index_columns ic
+                   JOIN sys.indexes i ON i.object_id = ic.object_id AND i.index_id = ic.index_id
+                   JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                   WHERE i.name = N'IX_PlcVR_maquina_variable_fecha' AND i.object_id = OBJECT_ID(N'dbo.Plc_VR')
+                     AND c.name = N'valor' AND ic.is_included_column = 1)
+BEGIN
+    CREATE INDEX IX_PlcVR_maquina_variable_fecha ON dbo.Plc_VR (maquina, variable, fecha_hora DESC)
+        INCLUDE (valor) WITH (DROP_EXISTING = ON);
+    PRINT 'Índice IX_PlcVR_maquina_variable_fecha: ahora incluye valor.';
+END
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PlcVR_turno' AND object_id = OBJECT_ID(N'dbo.Plc_VR'))
     CREATE INDEX IX_PlcVR_turno   ON dbo.Plc_VR (id_turnos);

@@ -14,6 +14,7 @@ Modelo de planta (líneas → máquinas → widgets → campos) y su estado vivo
   PUT  /planta/plcs/{nombre}        cambiar host / plc_id / dbs / s7_tags de un PLC lógico [API key]
   POST /planta/plcs/alta            dar de alta en el backend los PLC del modelo         [API key]
   POST /planta/importar-excel       subir el Excel de equivalencias y regenerar el modelo [API key]
+  GET  /planta/historizar           con qué máquina/variable guarda el modelo cada tag (solo lectura)
   POST /planta/historizar           configurar el historizador con las variables del modelo [API key]
   POST /planta/sincronizar-bd       volcar el catálogo Maquinas / Variables_maquina a SQL Server [API key]
 
@@ -192,6 +193,17 @@ async def importar(request: Request, fichero: UploadFile = File(...), aplicar: b
             raise HTTPException(400, str(exc))
         auditar(request, "planta.importar", usuario, fichero.filename or "", resumen_)
     return {"aplicado": aplicar, "resumen": resumen_, **({} if aplicar else {"modelo": modelo})}
+
+
+@router.get("/historizar", summary="Con qué máquina y variable guarda el modelo cada tag (solo lectura)",
+            description="La misma lista que devuelve `POST /planta/historizar`, sin tocar el historizador: "
+                        "`plc_id`, `tag`, `maquina`, `variable`, `unidad`. Cada entrada trae además la `clase` con "
+                        "la que la guarda la capa automática (null = no es un número y no se guarda sola).")
+async def ver_historizar(request: Request) -> dict:
+    planta = planta_de(request)
+    clases = {(t["plc_id"], t["tag"]): t["clase"] for t in planta.tags_automaticos()}
+    tags = [{**t, "clase": clases.get((t["plc_id"], t["tag"]))} for t in planta.tags_para_historizar()]
+    return {"configurados": len(historizador_de(request).tags), "generados": len(tags), "tags": tags}
 
 
 @router.post("/historizar", summary="Configurar el historizador con las variables del modelo",

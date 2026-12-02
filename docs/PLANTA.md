@@ -181,7 +181,7 @@ propio, pasarela), el id es el nombre del PLC lógico (`R3A-PLC`).
 | **Conversión y texto** | `valor × factor`, `decimales` por unidad (m/min 1, h 2, % 1, m 0), `texto` listo para pintar ("1.50 h", "91.5 %", "06:00"). |
 | **`calidad`** | `ok`, `sin_comunicacion`, `sin_tag` (el PLC no publica ese nombre, o es ambiguo), `sin_origen`, `sin_dato`, `sin_turno`, `no_necesario`, `interfaz`, `interno`, `calculado`, `pendiente`. |
 | **Cálculos implementados** | `fecha_hora`, `contador_en_marcha/detenidas/sin_comunicacion`, `produccion_turno_planta` (suma de Integrados con dato, con `cobertura n/m`), `horas_planta`, `cabecera_linea`, `inicio_estado`, `relacion_salida_alimentacion`, `promedio_turno` y `resumen_actual_max_min` (en memoria desde el inicio del turno o del servicio), `horas_turno_detalle`. |
-| **Pendientes** | `totales_mes` (requiere histórico con tratamiento de reinicios de los acumuladores): salen con `calidad: pendiente` y motivo. |
+| **Totales del mes** | `totales_mes` (horas y metros): los calcula el histórico cada 5 min y aquí se enseñan (sección 7). Sin base de datos o sin lecturas: `calidad: sin_dato` con su motivo. |
 
 ## 5. Endpoints
 
@@ -195,7 +195,8 @@ propio, pasarela), el id es el nombre del PLC lógico (`R3A-PLC`).
 | GET | `/planta/plcs` · PUT `/planta/plcs/{nombre}` | PLC lógicos: `host`, `plc_id`, `rack`, `slot`, `transporte`, `s7_tags`, `dbs` |
 | POST | `/planta/plcs/alta` | dar de alta en el backend los PLC del modelo (`{"solo": ["I1A-PLC"]}` opcional) |
 | POST | `/planta/importar-excel` | subir el Excel (`?aplicar=false` para solo revisar; `conservar_plcs` mantiene host/dbs/s7_tags) |
-| POST | `/planta/historizar` | lista del historizador desde el modelo: `maquina` = código, `variable` = canónica, una sola vez por tag compartido |
+| GET | `/planta/historizar` | **solo lectura**: con qué `maquina` / `variable` / `unidad` guarda el modelo cada tag (y su `clase`). No toca el historizador |
+| POST | `/planta/historizar` | pone esa lista en el historizador **manual**: `maquina` = código, `variable` = canónica, una sola vez por tag compartido |
 | POST | `/planta/sincronizar-bd` | tablas `Maquinas` y `Variables_maquina` (upsert; lo retirado se marca, no se borra) |
 
 Todo lo que modifica exige `X-API-Key`. El mensaje WebSocket `planta` se
@@ -218,3 +219,249 @@ Las tablas `Maquinas` (línea, familia, **orden**, PLC de origen,
 tag, factor) permiten ordenar y rotular cualquier consulta o Excel como la
 planta, sin tocar `Plc_VR`. Una lectura compartida (I1A-PLC) se guarda **una
 vez**, bajo `I1A`; I3A/I3B/I4A la encuentran por `maquina_fuente`.
+
+---
+
+## 7. Novedades de la v1.6.0
+
+Nada de lo que ya devolvía `GET /planta/estado` cambia de nombre ni de forma.
+Se **añade**:
+
+### Inicio y fin del turno activo
+
+En cada máquina, `turno` trae ahora `inicio` y `fin` como **fecha-hora local sin
+zona** (para el rango «Turno» de las gráficas), el horario completo y de dónde
+sale:
+
+```
+GET /planta/estado/I1A   →  maquina.turno
+```
+```json
+{
+ "turno_activo": 1,
+ "turno": {
+  "activo": 1,
+  "flags": {"T1": true, "T2": false, "T3": false},
+  "ambiguo": false,
+  "origen": "maquina",
+  "inicio": "2026-12-02T06:00:00",
+  "fin": "2026-12-02T14:00:00",
+  "horario": {
+   "T1": {"inicio": "06:00", "fin": "14:00"},
+   "T2": {"inicio": "14:00", "fin": "22:00"},
+   "T3": {"inicio": "22:00", "fin": "06:00"}
+  },
+  "horario_origen": "plc"
+ }
+}
+```
+
+* El horario se lee de `TURNOn_INI` / `TURNOn_FIN` del PLC de la máquina
+  (`horario_origen: "plc"`) y **se recuerda** en `datos/planta_estado.json`: con
+  el PLC caído sigue habiendo horario. Si esa máquina no lo tiene se usa el del
+  PLC de planta (`"planta"`) y, si no, `parametros.turnos`
+  (`{"1": ["06:00", "14:00"], "2": ["14:00", "22:00"], "3": ["22:00", "06:00"]}`).
+* Un turno de noche cruza la medianoche: a las 02:00, `inicio` es las 22:00 de
+  ayer.
+* Sin turno activo o sin horario conocido, `inicio` y `fin` son `null`.
+
+### Cálculos del detalle que salían «pendiente»
+
+| Campo | `calculo` | Qué devuelve |
+|---|---|---|
+| Rompedoras · «Texto de estado «En marcha desde hh:mm»» | `texto_estado` | `texto`: `En marcha desde 12:50` / `Detenida desde …`; `valor`: la fecha de inicio del estado |
+| Rompedoras · «Pie del gráfico · Máx. ventana» | `max_ventana` | máximo de la velocidad desde el inicio del turno (o del servicio) |
+| Rompedoras · «Pie del gráfico · Mín. en marcha» | `min_en_marcha` | mínimo de la velocidad **mientras estuvo EN MARCHA** en esa ventana |
+| Rompedoras · «Turno total · TRABAJO / PAUSA» | `suma_turnos` | suma de `horas_marcha_t1..3` / `horas_detenida_t1..3`; el desglose va en `detalle` |
+| Rompedoras · «Totales acumulados (mes) · trabajo (h)» | `totales_mes` | horas en marcha del mes en curso |
+| Integrados · «Totales del mes · Horas EN MARCHA / DETENIDA» | `totales_mes` | `valor: {"en_marcha", "detenida"}` |
+| Integrados · «Totales del mes · Metros producidos» | `totales_mes` | metros del mes |
+
+En los modelos ya guardados esos campos de las rompedoras tienen `calculo` vacío:
+el backend lo **deduce del nombre**, así que no hay que tocar `planta.json`.
+
+* Máx. / mín. de la ventana salen de la memoria del backend (una muestra por
+  segundo desde que empezó el turno o arrancó el servicio). Para otra ventana,
+  `GET /historico/resumen` (`velocidad.max`, `velocidad.min_en_marcha`).
+* Los totales del mes salen del histórico (`estado_maquina` y los contadores de
+  producción, con sus reinicios). Se recalculan cada 5 minutos; `detalle.desde`
+  y `detalle.hasta` dicen qué periodo cubren.
+
+Ejemplo real — campos calculados de una rompedora (`GET /planta/estado/R1A`):
+
+```json
+[
+ {
+  "nombre": "Texto de estado «En marcha desde hh:mm»",
+  "calculo": "texto_estado",
+  "valor": "2026-12-02T12:56:48-05:00",
+  "texto": "En marcha desde 12:56",
+  "unidad": "",
+  "calidad": "ok"
+ },
+ {
+  "nombre": "RECUADRO 1 · VELOCIDAD DE MÁQUINA · Promedio del turno",
+  "calculo": "promedio_turno",
+  "valor": 33.2,
+  "texto": "33.20 m/min",
+  "unidad": "m/min",
+  "calidad": "ok",
+  "detalle": {"muestras": 13, "promedio": 33.2, "minimo": 33.2, "maximo": 33.2, "desde": "2026-12-02T12:56:48-05:00", "turno": 1}
+ },
+ {
+  "nombre": "Pie del gráfico · Máx. ventana",
+  "calculo": "max_ventana",
+  "valor": 33.2,
+  "texto": "33.2 m/min",
+  "unidad": "m/min",
+  "calidad": "ok",
+  "detalle": {"desde": "2026-12-02T12:56:48-05:00", "muestras": 13, "turno": 1}
+ },
+ {
+  "nombre": "Pie del gráfico · Mín. en marcha",
+  "calculo": "min_en_marcha",
+  "valor": 33.2,
+  "texto": "33.2 m/min",
+  "unidad": "m/min",
+  "calidad": "ok",
+  "detalle": {"desde": "2026-12-02T12:56:48-05:00", "muestras": 13, "turno": 1}
+ },
+ {
+  "nombre": "Turnos de hoy · Turno total · TRABAJO",
+  "calculo": "suma_turnos",
+  "valor": 19.7,
+  "texto": "19.70 h",
+  "unidad": "h",
+  "calidad": "ok",
+  "detalle": {"T1": 4.4, "T2": 7.8, "T3": 7.5}
+ },
+ {
+  "nombre": "Turnos de hoy · Turno total · PAUSA",
+  "calculo": "suma_turnos",
+  "valor": 1.4,
+  "texto": "1.40 h",
+  "unidad": "h",
+  "calidad": "ok",
+  "detalle": {"T1": 0.7, "T2": 0.2, "T3": 0.5}
+ },
+ {
+  "nombre": "Turnos de hoy · «Totales acumulados (mes)» · trabajo (h)",
+  "calculo": "totales_mes",
+  "valor": 35.45,
+  "texto": "35.45 h",
+  "unidad": "h",
+  "calidad": "ok",
+  "detalle": {"desde": "2026-12-01T00:00:00", "hasta": "2026-12-02T12:57:00", "detenida": 1.5}
+ }
+]
+```
+
+Y los de un integrado (`GET /planta/estado/I1A`):
+
+```json
+[
+ {
+  "nombre": "Hora de inicio del estado (\"En marcha desde hh:mm\")",
+  "calculo": "inicio_estado",
+  "valor": "2026-12-02T12:56:48-05:00",
+  "texto": "12:56",
+  "unidad": "",
+  "calidad": "ok"
+ },
+ {
+  "nombre": "RECUADRO 1 · Subtexto: promedio del turno",
+  "calculo": "promedio_turno",
+  "valor": 12.4,
+  "texto": "12.40 m/min",
+  "unidad": "m/min",
+  "calidad": "ok",
+  "detalle": {"muestras": 13, "promedio": 12.4, "minimo": 12.4, "maximo": 12.4, "desde": "2026-12-02T12:56:48-05:00", "turno": 1}
+ },
+ {
+  "nombre": "RECUADRO 2 · Subtexto: relación salida/alimentación",
+  "calculo": "relacion_salida_alimentacion",
+  "valor": 1.253,
+  "texto": "1.253",
+  "unidad": "",
+  "calidad": "ok"
+ },
+ {
+  "nombre": "Gráfico de velocidad · Resumen: actual / máximo / mínimo",
+  "calculo": "resumen_actual_max_min",
+  "valor": {"actual": 12.4, "maximo": 12.4, "minimo": 12.4},
+  "texto": "12.4 / 12.4 / 12.4",
+  "unidad": "m/min",
+  "calidad": "ok"
+ },
+ {
+  "nombre": "Totales del mes · Horas EN MARCHA / DETENIDA",
+  "calculo": "totales_mes",
+  "valor": {"en_marcha": 34.45, "detenida": 1.5},
+  "texto": "34.45 h / 1.5 h",
+  "unidad": "h",
+  "calidad": "ok",
+  "detalle": {"desde": "2026-12-01T00:00:00", "hasta": "2026-12-02T12:57:00"}
+ },
+ {
+  "nombre": "Totales del mes · Metros producidos",
+  "calculo": "totales_mes",
+  "valor": 24732.0,
+  "texto": "24 732 m",
+  "unidad": "m",
+  "calidad": "ok",
+  "detalle": {"desde": "2026-12-01T00:00:00", "hasta": "2026-12-02T12:57:00"}
+ }
+]
+```
+
+### `GET /planta/historizar` — cómo nombra el modelo cada tag (solo lectura)
+
+La misma lista que devuelve el `POST`, **sin modificar nada**. `configurados` es
+cuántos tags hay ahora en la lista manual del historizador; `clase` es con qué
+cadencia la guarda sola la capa automática (`null` = no es un número, no se
+guarda):
+
+```
+GET /planta/historizar
+```
+```json
+{
+ "configurados": 0,
+ "generados": 200,
+ "tags": [
+  {
+   "plc_id": "172.16.50.10",
+   "tag": "DB23.ESTADO_MAQUINA",
+   "maquina": "R1A",
+   "variable": "estado_maquina",
+   "unidad": "",
+   "activo": true,
+   "clase": "estado"
+  },
+  {
+   "plc_id": "172.16.50.10",
+   "tag": "DB100.VELOCIDAD_1",
+   "maquina": "R1A",
+   "variable": "vel_maquina",
+   "unidad": "m/min",
+   "activo": true,
+   "clase": "velocidad"
+  },
+  {
+   "plc_id": "172.16.50.10",
+   "tag": "DB107.TOT_HORAS[0]",
+   "maquina": "R1A",
+   "variable": "horas_marcha_t1",
+   "unidad": "h",
+   "activo": true,
+   "clase": "contador"
+  },
+  …
+ ]
+}
+```
+
+### Historización automática
+
+Las variables del modelo se guardan solas, sin `POST /planta/historizar` ni
+`POST /historico/iniciar`. Ver `HISTORICO.md`, secciones 6 a 8.

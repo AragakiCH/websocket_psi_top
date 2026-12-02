@@ -44,11 +44,13 @@ from app.config.settings import get_settings
 from app.core.auditoria import Auditoria
 from app.core.connection_manager import ConnectionManager
 from app.core.grabador import Grabador
+from app.core.historico_consultas import ConsultasHistorico
 from app.core.historizador import Historizador
 from app.core.planta import Planta, alta_desde_modelo
 from app.core.plc_manager import PlcManager
+from app.core.sesiones import Sesiones
 from app.db.conexion import ConexionDb, ConfigDb
-from app.db.repositorios import MaquinasRepo, PlcVrRepo, TurnosRepo, UsuariosRepo
+from app.db.repositorios import HistoricoRepo, MaquinasRepo, PlcVrRepo, TurnosRepo, UsuariosRepo
 from app.stores.escritura_store import EscrituraStore
 
 
@@ -60,6 +62,7 @@ class Repos:
         self.turnos = TurnosRepo(db)
         self.plc_vr = PlcVrRepo(db)
         self.maquinas = MaquinasRepo(db)
+        self.historico = HistoricoRepo(db)
 
 
 def configurar_logging(nivel: str) -> None:
@@ -99,6 +102,27 @@ async def _difundir_planta(planta: Planta, manager: ConnectionManager) -> None:
             log.warning("No se pudo evaluar/difundir el estado de planta: %s", exc)
 
 
+async def _refrescar_totales_mes(planta: Planta, consultas: ConsultasHistorico, db: ConexionDb,
+                                 cada_s: float = 300.0) -> None:
+    """
+    Horas y metros del mes en curso de cada máquina: se calculan del histórico
+    cada 5 minutos y `GET /planta/estado` solo los enseña (campos «totales del
+    mes»). Sin base de datos, esos campos salen `sin_dato` con su motivo.
+    """
+    await asyncio.sleep(10.0)
+    while True:
+        try:
+            if db.config is None:
+                planta.fijar_totales_mes(None, "la base de datos no está configurada (POST /db/conexion)")
+            elif db.estado != "conectada":
+                planta.fijar_totales_mes(None, f"la base de datos no está conectada ({db.estado})")
+            elif planta.modelo.maquinas:
+                planta.fijar_totales_mes(await consultas.totales_mes())
+        except Exception as exc:  # noqa: BLE001
+            planta.fijar_totales_mes(None, f"no se pudieron calcular: {type(exc).__name__}: {exc}"[:200])
+        await asyncio.sleep(cada_s)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
@@ -120,10 +144,6 @@ async def lifespan(app: FastAPI):
         db._guardar(db.config)
         db.estado = "desconectada"
     repos = Repos(db)
-    historizador = Historizador(carpeta, manager, repos.plc_vr, repos.turnos, repos.usuarios,
-                                snapshot_fn=plc_manager.build_snapshot_message)
-    carpeta_export = Path(settings.export_dir) if settings.export_dir else carpeta / "exportaciones"
-    grabador = Grabador(manager, carpeta_export, snapshot_fn=plc_manager.build_snapshot_message)
     # Modelo de planta: máquinas/widgets/campos sobre los tags de los PLC.
     inicial = settings.planta_inicial.strip()
     ruta_inicial = None
@@ -135,15 +155,37 @@ async def lifespan(app: FastAPI):
                     inicial=ruta_inicial)
     planta.cargar()
 
+    def _plcs_en_linea() -> set:
+        """PLC de los que hay datos frescos (la misma regla que usa el modelo de planta)."""
+        max_s = float(planta.modelo.parametros.antiguedad_max_s or 15)
+        en_linea = set()
+        for p in plc_manager.get_health()["plcs"]:
+            sin = p.get("sin_actividad_s")
+            if p.get("conectado") and (sin is None or float(sin) <= max_s):
+                en_linea.add(p["plc"])
+        return en_linea
+
+    # El historizador guarda lo que elige el usuario (capa manual) y, sola, las variables
+    # del modelo de planta (capa automática), siempre que haya base de datos configurada.
+    historizador = Historizador(carpeta, manager, repos.plc_vr, repos.turnos, repos.usuarios,
+                                snapshot_fn=plc_manager.build_snapshot_message,
+                                fuente_auto_fn=planta.tags_automaticos, salud_fn=_plcs_en_linea,
+                                bd_lista_fn=lambda: db.config is not None)
+    consultas = ConsultasHistorico(repos.historico, planta, latido_fn=historizador.latido_estado_s)
+    carpeta_export = Path(settings.export_dir) if settings.export_dir else carpeta / "exportaciones"
+    grabador = Grabador(manager, carpeta_export, snapshot_fn=plc_manager.build_snapshot_message)
+
     app.state.settings = settings
     app.state.carpeta_datos = carpeta
     app.state.manager = manager
     app.state.plc_manager = plc_manager
     app.state.escritura_store = escritura_store
     app.state.auditoria = auditoria
+    app.state.sesiones = Sesiones(carpeta, settings.token_horas)
     app.state.db = db
     app.state.repos = repos
     app.state.historizador = historizador
+    app.state.consultas = consultas
     app.state.grabador = grabador
     app.state.planta = planta
 
@@ -175,19 +217,22 @@ async def lifespan(app: FastAPI):
     await historizador.start()
     await grabador.start()
     tarea_planta = asyncio.create_task(_difundir_planta(planta, manager))
-    logger.info("BD: %s | historizador: %s | exportaciones en %s | planta: %d máquinas (%s)",
-                db.estado, "activo" if historizador.activo else "en pausa", carpeta_export,
+    tarea_totales = asyncio.create_task(_refrescar_totales_mes(planta, consultas, db))
+    logger.info("BD: %s | historizador manual: %s, automático: %s | exportaciones en %s | planta: %d máquinas (%s)",
+                db.estado, "activo" if historizador.activo else "en pausa",
+                "activo" if historizador.auto_activo else "desactivado", carpeta_export,
                 len(planta.modelo.maquinas), planta.cargado_de or "sin modelo")
     try:
         yield
     finally:
         logger.info("=== Apagando servicio: cierre limpio ===")
         auditoria.registrar("servicio.parada")
-        tarea_planta.cancel()
-        try:
-            await tarea_planta
-        except (asyncio.CancelledError, Exception):  # noqa: BLE001
-            pass
+        for tarea in (tarea_planta, tarea_totales):
+            tarea.cancel()
+            try:
+                await tarea
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
         planta._guardar_memoria(forzar=True)
         # Primero quienes CONSUMEN el flujo (vuelcan lo pendiente), luego los PLCs, luego la BD.
         await grabador.stop()
@@ -246,6 +291,8 @@ Comandos del cliente: `{"tipo":"ping"}`, `{"tipo":"snapshot"}`,
 | Conexión con SQL Server (vive en el backend, reconecta sola) | `POST /db/conexion` · `GET /db/conexion` |
 | CRUD de `Usuarios`, `Turnos`, `Plc_VR`, `VR_maquina` | `/usuarios` · `/turnos` · `/plc-vr` · `/vr-maquina` |
 | Guardar tags del WebSocket en `Plc_VR` + `VR_maquina` | `PUT /historico/tags` → `POST /historico/iniciar` |
+| Variables del modelo de planta: se guardan solas (cadencia por clase) | `PUT /historico/automatico` · `PUT /historico/retencion` |
+| Series reducidas y resumen del histórico | `GET /historico/serie` · `/resumen` · `/produccion-diaria` · `/horas-turno` · `/paradas` |
 | Excel del histórico o de una grabación en vivo | `GET /export/excel` · `POST /export/grabaciones` |
 | Periodo de muestreo por variable | `PUT /plcs/{id}/intervalos` |
 
@@ -297,7 +344,8 @@ async def root():
         "docs": "/docs",
         "endpoints": ["/health", "/plcs", "/tags", "/browse", "/siemens/identificar",
                       "/siemens/importar", "/escritura", "/ws", "/db/conexion", "/usuarios", "/turnos",
-                      "/plc-vr", "/vr-maquina", "/historico", "/export/excel", "/export/grabaciones"],
+                      "/plc-vr", "/vr-maquina", "/historico", "/historico/serie", "/historico/resumen",
+                      "/export/excel", "/export/grabaciones", "/planta/estado"],
     })
 
 

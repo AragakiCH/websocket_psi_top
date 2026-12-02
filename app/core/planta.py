@@ -37,6 +37,10 @@ QUÉ CALCULA `estado()`
     * Conversiones (factor, p. ej. min→h), formato (hh:mm, decimales).
     * Contadores de planta, producción y horas del turno, cabeceras de
       línea, inicio del estado actual, promedios/máx/mín en memoria.
+    * Horario de turnos (TURNOn_INI / TURNOn_FIN del PLC, recordado) y con
+      él el inicio y el fin, como fecha-hora, del turno activo.
+    * Totales del mes (horas y metros): los calcula el histórico en segundo
+      plano y aquí solo se enseñan (`fijar_totales_mes`).
 Nada de esto toca los drivers: solo lee el snapshot del PlcManager.
 """
 from __future__ import annotations
@@ -52,6 +56,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core import turnos as _turnos
 from app.stores.base import escribir_json_atomico, leer_json_tolerante
 
 logger = logging.getLogger("planta")
@@ -95,6 +100,58 @@ def slug(texto: str, maximo: int = 60) -> str:
     t = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode()
     t = re.sub(r"[^A-Za-z0-9]+", "_", t).strip("_").lower()
     return t[:maximo].strip("_") or "campo"
+
+
+CLASES_HISTORICO = ("estado", "turno", "velocidad", "contador")
+_TIPOS_NO_NUMERICOS = ("TIME_OF_DAY", "TOD", "DATE", "DATE_AND_TIME", "DT", "DTL", "STRING", "WSTRING", "CHAR", "TIME")
+
+
+def clase_de_variable(codigo: str, unidad: str = "", tipo_dato: str = "") -> Optional[str]:
+    """
+    Cómo se historiza una variable del modelo (ver Historizador):
+      `estado`     estado de la máquina: al cambiar, con latido corto
+      `turno`      banderas BOOL (turno activo): al cambiar, con latido largo
+      `velocidad`  velocidades (m/min): muestreo rápido
+      `contador`   contadores, horas, horómetro, porcentajes: muestreo lento
+      None         no es un número (horas del día, textos): no se guarda
+    """
+    tipo = (tipo_dato or "").upper().split("[")[0].strip()
+    if tipo in _TIPOS_NO_NUMERICOS:
+        return None
+    c = (codigo or "").lower()
+    if c == "estado_maquina":
+        return "estado"
+    if tipo == "BOOL" or c.endswith("_activo"):
+        return "turno"
+    if c.startswith("vel_") or (unidad or "").strip().lower() == "m/min":
+        return "velocidad"
+    return "contador"
+
+
+def _sin_acentos(texto: str) -> str:
+    return unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().lower()
+
+
+def calculo_por_nombre(nombre: str) -> Tuple[str, str]:
+    """
+    (cálculo, ref) de un campo `calculado` que no dice cuál es: se deduce del
+    nombre que trae del Excel. Así los modelos ya guardados, donde estos
+    campos tienen `calculo` vacío, también los resuelven.
+    """
+    n = _sin_acentos(nombre)
+    if "en marcha desde" in n:
+        return "texto_estado", ""
+    if "max. ventana" in n or "max ventana" in n:
+        return "max_ventana", ""
+    if "min. en marcha" in n or "min en marcha" in n:
+        return "min_en_marcha", ""
+    if "turno total" in n and "trabajo" in n:
+        return "suma_turnos", "horas_marcha"
+    if "turno total" in n and "pausa" in n:
+        return "suma_turnos", "horas_detenida"
+    if "(mes)" in n or "del mes" in n:
+        return "totales_mes", ""
+    return "", ""
 
 
 # ====================================================================== #
@@ -231,6 +288,10 @@ class Parametros(BaseModel):
     intervalo_ws_ms: int = Field(default=1000, ge=0, description="Cada cuánto se difunde el mensaje `planta` por WebSocket. 0 = no.")
     ws_detalle: str = Field(default="resumen", description="`resumen` (máquinas con estado, tarjeta y resumen, sin `grupos`; "
                                                             "≈60 KB) o `completo` (todo, ≈600 KB) en el mensaje WebSocket.")
+    turnos: Dict[str, List[str]] = Field(
+        default_factory=dict,
+        description='Horario de turnos de respaldo, por si no se ha podido leer nunca del PLC (TURNOn_INI / '
+                    'TURNOn_FIN): {"1": ["06:00", "14:00"], "2": ["14:00", "22:00"], "3": ["22:00", "06:00"]}.')
 
 
 class VistaPlanta(BaseModel):
@@ -328,13 +389,20 @@ class _IndiceTags:
 # Estadísticas en memoria (promedio / máx / mín por turno)
 # ====================================================================== #
 class _Serie:
-    __slots__ = ("n", "suma", "minimo", "maximo", "turno", "desde")
+    __slots__ = ("n", "suma", "minimo", "maximo", "turno", "desde", "_ultima")
 
     def __init__(self, turno: Optional[int]) -> None:
         self.n, self.suma, self.minimo, self.maximo = 0, 0.0, None, None
         self.turno, self.desde = turno, _iso(_ahora())
+        self._ultima = 0.0
 
     def agregar(self, v: float) -> None:
+        # Como mucho una muestra por segundo: `estado()` lo llaman a la vez el
+        # WebSocket y cada cliente REST, y el promedio no debe depender de cuántos sean.
+        ahora = time.monotonic()
+        if ahora - self._ultima < 0.9:
+            return
+        self._ultima = ahora
         self.n += 1
         self.suma += v
         self.minimo = v if self.minimo is None else min(self.minimo, v)
@@ -371,6 +439,13 @@ class Planta:
         self._turno_previo: Dict[str, Optional[int]] = {}
         self._series: Dict[Tuple[str, str], _Serie] = {}
         self._ultimo_guardado_memoria = 0.0
+        # Horario de turnos leído de cada PLC ({plc: {"1": ["06:00", "14:00"], …}}), recordado
+        # en disco para seguir sabiéndolo con el PLC desconectado; y cuándo se miró por última vez.
+        self._horarios: Dict[str, Dict[str, List[str]]] = {}
+        self._horario_mirado: Dict[str, float] = {}
+        # Totales del mes por máquina: los calcula el histórico (BD) y aquí solo se muestran.
+        self._totales_mes: Dict[str, dict] = {}
+        self._totales_mes_motivo = "todavía no se han calculado (base de datos sin conectar o recién arrancado)"
 
     # ------------------------------------------------------------------ #
     # Persistencia
@@ -397,6 +472,9 @@ class Planta:
         if isinstance(memoria, dict):
             self._estado_previo = dict(memoria.get("estado", {}))
             self._estado_desde = dict(memoria.get("estado_desde", {}))
+            horarios = memoria.get("horarios", {})
+            if isinstance(horarios, dict):
+                self._horarios = {k: v for k, v in horarios.items() if isinstance(v, dict)}
 
     def _completar_desde_inicial(self) -> None:
         """
@@ -467,7 +545,8 @@ class Planta:
             return
         self._ultimo_guardado_memoria = time.monotonic()
         try:
-            escribir_json_atomico(self.ruta_memoria, {"estado": self._estado_previo, "estado_desde": self._estado_desde})
+            escribir_json_atomico(self.ruta_memoria, {"estado": self._estado_previo, "estado_desde": self._estado_desde,
+                                                      "horarios": self._horarios})
         except Exception as exc:  # noqa: BLE001
             logger.debug("No se pudo guardar planta_estado.json: %s", exc)
 
@@ -583,6 +662,8 @@ class Planta:
             ctx[p.nombre] = {"plc": p, "plc_id": pid, "indice": _IndiceTags(entradas, p.dbs), "conectado": conectado,
                              "sin_actividad_s": sin_act, "valida": valida, "motivo": motivo,
                              "estado_conexion": info.get("estado", "")}
+            if valida:
+                self._recordar_horario(p.nombre, ctx[p.nombre]["indice"], ahora_utc, max_s)
 
         # 2) Turno de planta (respaldo)
         turno_planta = self._turno_de(ctx.get(m.parametros.turno_planta_plc), ahora_utc, max_s) if m.parametros.turno_planta_plc else {"activo": None, "flags": {}}
@@ -652,6 +733,50 @@ class Planta:
         activos = [n for n in (1, 2, 3) if flags.get(f"T{n}")]
         return {"activo": activos[0] if activos else None, "flags": flags, "ambiguo": len(activos) > 1}
 
+    # ---- horario de turnos ------------------------------------------- #
+    def _recordar_horario(self, plc: str, indice: _IndiceTags, ahora_utc: datetime, max_s: float) -> None:
+        """Lee TURNOn_INI / TURNOn_FIN del PLC (una vez por minuto) y lo guarda en la memoria."""
+        ahora = time.monotonic()
+        if ahora - self._horario_mirado.get(plc, 0.0) < 60.0:
+            return
+        self._horario_mirado[plc] = ahora
+        leido: Dict[str, List[str]] = {}
+        for n in (1, 2, 3):
+            ini, _ = self._valor_entrada(indice.buscar(f"TURNO{n}_INI")[0], ahora_utc, max_s)
+            fin, _ = self._valor_entrada(indice.buscar(f"TURNO{n}_FIN")[0], ahora_utc, max_s)
+            a, b = _turnos.a_hora(ini), _turnos.a_hora(fin)
+            if a is not None and b is not None and a != b:
+                leido[str(n)] = [a.strftime("%H:%M:%S"), b.strftime("%H:%M:%S")]
+        if leido and leido != self._horarios.get(plc):
+            self._horarios[plc] = leido
+            self._guardar_memoria(forzar=True)
+
+    def _horario_de_plc(self, plc: str) -> Tuple[_turnos.Horario, str]:
+        """(horario, de dónde sale): el del PLC de la máquina, el de planta o el de `parametros.turnos`."""
+        if plc:
+            h = _turnos.horario_desde(self._horarios.get(plc, {}))
+            if h:
+                return h, "plc"
+        planta = self.modelo.parametros.turno_planta_plc
+        if planta:
+            h = _turnos.horario_desde(self._horarios.get(planta, {}))
+            if h:
+                return h, "planta"
+        h = _turnos.horario_desde(self.modelo.parametros.turnos or {})
+        return h, ("parametros" if h else "")
+
+    def horario_turnos(self, maquina: str) -> Tuple[_turnos.Horario, str]:
+        """Horario de turnos que rige para una máquina y su origen (`plc`, `planta`, `parametros` o '')."""
+        maq = self.modelo.maquina(maquina)
+        return self._horario_de_plc(maq.plc if maq else "")
+
+    def fijar_totales_mes(self, totales: Optional[Dict[str, dict]], motivo: str = "") -> None:
+        """Lo llama la tarea del histórico con {máquina: {horas, produccion_m, motivos…}}; None = no se pudo."""
+        if totales is None:
+            self._totales_mes_motivo = motivo or "no se pudieron calcular"
+            return
+        self._totales_mes, self._totales_mes_motivo = dict(totales), ""
+
     # ---- máquina ----------------------------------------------------- #
     def _estado_maquina(self, maq: Maquina, ctx: Dict[str, dict], turno_planta: dict,
                         ahora: datetime, ahora_utc: datetime, max_s: float) -> dict:
@@ -670,6 +795,7 @@ class Planta:
 
         grupos_out, estado_maq, motivo = [], None, ""
         campos_por_rol: Dict[str, dict] = {}
+        campos_por_variable: Dict[str, dict] = {}
         for g in sorted(maq.grupos, key=lambda z: z.orden):
             campos_out = []
             for campo in g.campos:
@@ -677,6 +803,8 @@ class Planta:
                 campos_out.append(r)
                 if campo.rol and campo.rol not in campos_por_rol and r.get("calidad") in ("ok", "sin_comunicacion", "sin_origen", "sin_tag"):
                     campos_por_rol[campo.rol] = r
+                if campo.variable and campo.tipo == "tag" and campo.variable not in campos_por_variable:
+                    campos_por_variable[campo.variable] = r
                 if campo.tipo == "estado" and estado_maq is None:
                     estado_maq, motivo = r.get("valor"), r.get("motivo", "")
             grupos_out.append({"codigo": g.codigo, "nombre": g.nombre, "orden": g.orden, "campos": campos_out})
@@ -691,17 +819,31 @@ class Planta:
             self._estado_desde[maq.codigo] = _iso(ahora)
         estado_desde = self._estado_desde.get(maq.codigo)
 
+        # Velocidad mientras está EN MARCHA (para «Mín. en marcha»): serie aparte.
+        vel = campos_por_rol.get("velocidad_principal")
+        if estado_maq == EN_MARCHA and vel and vel.get("variable") and self._numero(vel) is not None:
+            self._serie(maq.codigo, f"{vel['variable']}@marcha", turno_activo).agregar(self._numero(vel))
+
         # Cálculos que dependen de la máquina entera (segunda pasada)
         for g in grupos_out:
             for r in g["campos"]:
                 if r.get("tipo") == "calculado":
-                    self._calcular_en_maquina(r, maq, campos_por_rol, estado_maq, estado_desde, turno_activo)
+                    self._calcular_en_maquina(r, maq, campos_por_rol, estado_maq, estado_desde, turno_activo,
+                                              campos_por_variable)
+
+        # Inicio y fin del turno activo como fecha-hora local (para el rango «Turno» de las gráficas).
+        horario, origen_horario = self._horario_de_plc(maq.plc)
+        lim = _turnos.limites(turno_activo, ahora.replace(tzinfo=None), horario) if turno_activo else None
+        turno_out = {**turno, "origen": origen_turno,
+                     "inicio": lim[0].isoformat(timespec="seconds") if lim else None,
+                     "fin": lim[1].isoformat(timespec="seconds") if lim else None,
+                     "horario": _turnos.como_texto(horario), "horario_origen": origen_horario}
 
         return {
             "codigo": maq.codigo, "nombre": maq.nombre, "familia": maq.familia, "linea": maq.linea, "orden": maq.orden,
             "plc": maq.plc, "plc_id": comunicacion["plc_id"], "maquina_fuente": maq.maquina_fuente,
             "estado": estado_maq, "estado_desde": estado_desde, "motivo": motivo,
-            "turno_activo": turno_activo, "turno": {**turno, "origen": origen_turno},
+            "turno_activo": turno_activo, "turno": turno_out,
             "comunicacion": comunicacion,
             "resumen": {rol: {"valor": r.get("valor"), "texto": r.get("texto"), "unidad": r.get("unidad"),
                               "calidad": r.get("calidad")}
@@ -908,9 +1050,51 @@ class Planta:
         return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
     def _calcular_en_maquina(self, r: dict, maq: Maquina, por_rol: Dict[str, dict], estado: str,
-                             estado_desde: Optional[str], turno_activo: Optional[int]) -> None:
+                             estado_desde: Optional[str], turno_activo: Optional[int],
+                             por_variable: Optional[Dict[str, dict]] = None) -> None:
         calc = r.get("calculo") or ""
-        if calc == "inicio_estado":
+        if not calc:
+            # Campo calculado sin `calculo` (así vienen los de las rompedoras): se deduce del nombre.
+            calc, ref = calculo_por_nombre(r.get("nombre", ""))
+            if calc:
+                r["calculo"] = calc
+                if ref and not r.get("ref"):
+                    r["ref"] = ref
+        var_vel = (por_rol.get("velocidad_principal") or {}).get("variable")
+        if calc == "texto_estado":
+            hora = (estado_desde or "")[11:16]
+            nombre = {EN_MARCHA: "En marcha", DETENIDA: "Detenida", SIN_COMUNICACION: "Sin comunicación",
+                      SIN_ORIGEN: "Sin origen"}.get(estado, estado)
+            r.update({"valor": estado_desde, "texto": f"{nombre} desde {hora}" if hora else nombre,
+                      "calidad": "ok", "estado": estado})
+        elif calc in ("max_ventana", "min_en_marcha"):
+            clave = (maq.codigo, var_vel if calc == "max_ventana" else f"{var_vel}@marcha") if var_vel else None
+            s = self._series.get(clave) if clave else None
+            if s and s.n:
+                v = s.maximo if calc == "max_ventana" else s.minimo
+                r.update({"valor": v, "texto": f"{v:.1f} {r.get('unidad') or ''}".strip(), "calidad": "ok",
+                          "detalle": {"desde": s.desde, "muestras": s.n, "turno": s.turno},
+                          "nota": "ventana = desde el inicio del turno o del servicio; para otra ventana, "
+                                  "GET /historico/resumen (velocidad.max / velocidad.min_en_marcha)"})
+            else:
+                r.update({"calidad": "sin_dato",
+                          "motivo": ("la máquina no tiene velocidad en el modelo" if not var_vel else
+                                     "todavía sin muestras" if calc == "max_ventana" else
+                                     "todavía sin muestras con la máquina en marcha")})
+        elif calc == "suma_turnos":
+            ref = r.get("ref") or ""
+            partes = {f"T{n}": self._numero((por_variable or {}).get(f"{ref}_t{n}")) for n in (1, 2, 3)}
+            faltan = [k for k, v in partes.items() if v is None]
+            if faltan:
+                r.update({"calidad": "sin_dato", "detalle": partes,
+                          "motivo": f"sin lectura de {', '.join(faltan)} ({ref}_t1..3)"})
+            else:
+                total = round(sum(partes.values()), 2)
+                r.update({"valor": total, "texto": f"{total:.2f} {r.get('unidad') or ''}".strip(), "calidad": "ok",
+                          "detalle": partes})
+        elif calc == "totales_mes":
+            self._calcular_totales_mes(r, maq)
+        elif calc == "inicio_estado":
             r.update({"valor": estado_desde, "texto": (estado_desde or "")[11:16] if estado_desde else "—", "calidad": "ok",
                       "estado": estado})
         elif calc == "promedio_turno":
@@ -940,14 +1124,41 @@ class Planta:
                 r.update({"valor": rel, "texto": f"{rel:.3f}", "calidad": "ok"})
             else:
                 r.update({"calidad": "sin_dato", "motivo": "faltan velocidad de salida o de alimentación"})
-        elif calc == "totales_mes":
-            r.update({"calidad": "pendiente", "motivo": "requiere el histórico de la BD con tratamiento de reinicios de los acumuladores"})
         elif calc == "horas_turno_detalle":
             mar, det = self._numero(por_rol.get("horas_marcha_turno")), self._numero(por_rol.get("horas_detenida_turno"))
             r.update({"valor": {"en_marcha": mar, "detenida": det}, "texto": f"{mar if mar is not None else '—'} h / {det if det is not None else '—'} h",
                       "calidad": "ok" if mar is not None or det is not None else "sin_dato"})
         else:
             r.update({"calidad": "pendiente", "motivo": f"cálculo '{calc or 'sin definir'}' no implementado en el backend"})
+
+    def _calcular_totales_mes(self, r: dict, maq: Maquina) -> None:
+        """Horas y metros del mes en curso, tal como los dejó la tarea del histórico."""
+        t = self._totales_mes.get(maq.codigo)
+        if t is None:
+            r.update({"calidad": "sin_dato", "motivo": self._totales_mes_motivo or "sin datos del mes para esta máquina"})
+            return
+        detalle = {"desde": t.get("desde"), "hasta": t.get("hasta")}
+        motivos = t.get("motivos") or {}
+        unidad = (r.get("unidad") or "").strip().lower()
+        if unidad == "m":
+            v = t.get("produccion_m")
+            if v is None:
+                r.update({"calidad": "sin_dato", "motivo": motivos.get("produccion_m", "sin producción registrada este mes"),
+                          "detalle": detalle})
+            else:
+                r.update({"valor": v, "texto": f"{v:,.0f} m".replace(",", " "), "calidad": "ok", "detalle": detalle})
+            return
+        mar, det = (t.get("horas") or {}).get("en_marcha"), (t.get("horas") or {}).get("detenida")
+        if mar is None and det is None:
+            r.update({"calidad": "sin_dato", "motivo": motivos.get("horas", "sin horas registradas este mes"),
+                      "detalle": detalle})
+        elif "trabajo" in _sin_acentos(r.get("nombre", "")):      # rompedoras: solo las horas de trabajo
+            r.update({"valor": mar, "texto": f"{mar:.2f} h" if mar is not None else "—", "calidad": "ok",
+                      "detalle": {**detalle, "detenida": det}})
+        else:
+            r.update({"valor": {"en_marcha": mar, "detenida": det},
+                      "texto": f"{mar if mar is not None else '—'} h / {det if det is not None else '—'} h",
+                      "calidad": "ok", "detalle": detalle})
 
     def _contadores(self, maquinas: Dict[str, dict]) -> dict:
         c = {"maquinas": len(maquinas), "con_origen": 0, "en_marcha": 0, "detenidas": 0, "sin_comunicacion": 0, "sin_origen": 0}
@@ -1040,6 +1251,18 @@ class Planta:
         con PLC propio (las máquinas con origen compartido NO se repiten: su
         dato se guarda bajo la máquina fuente).
         """
+        return [{k: t[k] for k in ("plc_id", "tag", "maquina", "variable", "unidad", "activo")}
+                for t in self._tags_del_modelo()]
+
+    def tags_automaticos(self) -> List[dict]:
+        """
+        Lo mismo, para el historizador AUTOMÁTICO: solo las variables
+        numéricas, cada una con su `clase` (estado | velocidad | contador),
+        que decide cada cuánto se guarda.
+        """
+        return [t for t in self._tags_del_modelo() if t["clase"]]
+
+    def _tags_del_modelo(self) -> List[dict]:
         snap = self._snapshot_seguro()
         plcs_backend = snap.get("plcs", {}) or {}
         hosts = self._hosts_fn() or {}
@@ -1065,7 +1288,8 @@ class Planta:
                     continue
                 vistos.add(clave)
                 salida.append({"plc_id": pid, "tag": tag_backend, "maquina": maq.codigo, "variable": var.codigo,
-                               "unidad": var.unidad, "activo": True})
+                               "unidad": var.unidad, "activo": True, "tipo_dato": var.tipo_dato,
+                               "clase": clase_de_variable(var.codigo, var.unidad, var.tipo_dato)})
         return salida
 
     def catalogo_bd(self) -> Tuple[List[dict], List[dict]]:

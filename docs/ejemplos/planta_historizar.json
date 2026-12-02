@@ -1,0 +1,1810 @@
+{
+  "peticion": "GET /planta/historizar",
+  "status": 200,
+  "respuesta": {
+    "configurados": 0,
+    "generados": 200,
+    "tags": [
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB23.ESTADO_MAQUINA",
+        "maquina": "R1A",
+        "variable": "estado_maquina",
+        "unidad": "",
+        "activo": true,
+        "clase": "estado"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB100.VELOCIDAD_1",
+        "maquina": "R1A",
+        "variable": "vel_maquina",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB107.TOT_HORAS[0]",
+        "maquina": "R1A",
+        "variable": "horas_marcha_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB107.TOT_HORAS[2]",
+        "maquina": "R1A",
+        "variable": "horas_marcha_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB107.TOT_HORAS[4]",
+        "maquina": "R1A",
+        "variable": "horas_marcha_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB107.TOT_HORAS[1]",
+        "maquina": "R1A",
+        "variable": "horas_detenida_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB107.TOT_HORAS[3]",
+        "maquina": "R1A",
+        "variable": "horas_detenida_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB107.TOT_HORAS[5]",
+        "maquina": "R1A",
+        "variable": "horas_detenida_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB107.HOROMETRO_ON",
+        "maquina": "R1A",
+        "variable": "horometro",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB23.TURNO1_INI",
+        "maquina": "R1A",
+        "variable": "turno1_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB23.TURNO1_FIN",
+        "maquina": "R1A",
+        "variable": "turno1_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB23.TURNO1_ACT",
+        "maquina": "R1A",
+        "variable": "turno1_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB23.TURNO2_INI",
+        "maquina": "R1A",
+        "variable": "turno2_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB23.TURNO2_FIN",
+        "maquina": "R1A",
+        "variable": "turno2_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB23.TURNO2_ACT",
+        "maquina": "R1A",
+        "variable": "turno2_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB23.TURNO3_INI",
+        "maquina": "R1A",
+        "variable": "turno3_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB23.TURNO3_FIN",
+        "maquina": "R1A",
+        "variable": "turno3_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB23.TURNO3_ACT",
+        "maquina": "R1A",
+        "variable": "turno3_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB20.PORCENTAJE_ON",
+        "maquina": "R1A",
+        "variable": "disponibilidad_t1",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB21.PORCENTAJE_ON",
+        "maquina": "R1A",
+        "variable": "disponibilidad_t2",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.10",
+        "tag": "DB22.PORCENTAJE_ON",
+        "maquina": "R1A",
+        "variable": "disponibilidad_t3",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_DATA.ESTADO_MAQUINA",
+        "maquina": "R1B",
+        "variable": "estado_maquina",
+        "unidad": "",
+        "activo": true,
+        "clase": "estado"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
+        "maquina": "R1B",
+        "variable": "vel_maquina",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "TOT_HORAS.TOT_HORAS[0]",
+        "maquina": "R1B",
+        "variable": "horas_marcha_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "TOT_HORAS.TOT_HORAS[2]",
+        "maquina": "R1B",
+        "variable": "horas_marcha_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "TOT_HORAS.TOT_HORAS[4]",
+        "maquina": "R1B",
+        "variable": "horas_marcha_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "TOT_HORAS.TOT_HORAS[1]",
+        "maquina": "R1B",
+        "variable": "horas_detenida_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "TOT_HORAS.TOT_HORAS[3]",
+        "maquina": "R1B",
+        "variable": "horas_detenida_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "TOT_HORAS.TOT_HORAS[5]",
+        "maquina": "R1B",
+        "variable": "horas_detenida_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "TOT_HORAS.HOROMETRO_ON",
+        "maquina": "R1B",
+        "variable": "horometro",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_DATA.TURNO1_INI",
+        "maquina": "R1B",
+        "variable": "turno1_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_DATA.TURNO1_FIN",
+        "maquina": "R1B",
+        "variable": "turno1_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_DATA.TURNO1_ACT",
+        "maquina": "R1B",
+        "variable": "turno1_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_DATA.TURNO2_INI",
+        "maquina": "R1B",
+        "variable": "turno2_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_DATA.TURNO2_FIN",
+        "maquina": "R1B",
+        "variable": "turno2_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_DATA.TURNO2_ACT",
+        "maquina": "R1B",
+        "variable": "turno2_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_DATA.TURNO3_INI",
+        "maquina": "R1B",
+        "variable": "turno3_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_DATA.TURNO3_FIN",
+        "maquina": "R1B",
+        "variable": "turno3_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_DATA.TURNO3_ACT",
+        "maquina": "R1B",
+        "variable": "turno3_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_TOT_TURNO1.PORCENTAJE_ON",
+        "maquina": "R1B",
+        "variable": "disponibilidad_t1",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_TOT_TURNO2.PORCENTAJE_ON",
+        "maquina": "R1B",
+        "variable": "disponibilidad_t2",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.14",
+        "tag": "DB_TOT_TURNO3.PORCENTAJE_ON",
+        "maquina": "R1B",
+        "variable": "disponibilidad_t3",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB100.ESTADO_MAQUINA",
+        "maquina": "I1A",
+        "variable": "estado_maquina",
+        "unidad": "",
+        "activo": true,
+        "clase": "estado"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB1.PV_VEL_HSC2",
+        "maquina": "I1A",
+        "variable": "vel_salida",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "M.TAG_29",
+        "maquina": "I1A",
+        "variable": "vel_alimentacion",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB1.PV_CONTADOR2",
+        "maquina": "I1A",
+        "variable": "metros",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.PRODUCCION_TURNO1",
+        "maquina": "I1A",
+        "variable": "produccion_t1",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.PRODUCCION_TURNO2",
+        "maquina": "I1A",
+        "variable": "produccion_t2",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.PRODUCCION_TURNO3",
+        "maquina": "I1A",
+        "variable": "produccion_t3",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.TRABAJO_1",
+        "maquina": "I1A",
+        "variable": "horas_marcha_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.TRABAJO_2",
+        "maquina": "I1A",
+        "variable": "horas_marcha_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.TRABAJO_3",
+        "maquina": "I1A",
+        "variable": "horas_marcha_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.PAUSA_1",
+        "maquina": "I1A",
+        "variable": "horas_detenida_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.PAUSA_2",
+        "maquina": "I1A",
+        "variable": "horas_detenida_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.PAUSA_3",
+        "maquina": "I1A",
+        "variable": "horas_detenida_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB107.HOROMETRO_ON",
+        "maquina": "I1A",
+        "variable": "horometro",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB100.TURNO1_INI",
+        "maquina": "I1A",
+        "variable": "turno1_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB100.TURNO1_FIN",
+        "maquina": "I1A",
+        "variable": "turno1_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB100.TURNO1_ACT",
+        "maquina": "I1A",
+        "variable": "turno1_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB100.TURNO2_INI",
+        "maquina": "I1A",
+        "variable": "turno2_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB100.TURNO2_FIN",
+        "maquina": "I1A",
+        "variable": "turno2_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB100.TURNO2_ACT",
+        "maquina": "I1A",
+        "variable": "turno2_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB100.TURNO3_INI",
+        "maquina": "I1A",
+        "variable": "turno3_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB100.TURNO3_FIN",
+        "maquina": "I1A",
+        "variable": "turno3_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB100.TURNO3_ACT",
+        "maquina": "I1A",
+        "variable": "turno3_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.TRABAJO_TOTAL",
+        "maquina": "I1A",
+        "variable": "horas_marcha_total",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.PAUSA_TOTAL",
+        "maquina": "I1A",
+        "variable": "horas_detenida_total",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB11.PRODUCCION_TOTAL",
+        "maquina": "I1A",
+        "variable": "produccion_total",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB101.PORCENTAJE_ON",
+        "maquina": "I1A",
+        "variable": "disponibilidad_t1",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB102.PORCENTAJE_ON",
+        "maquina": "I1A",
+        "variable": "disponibilidad_t2",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.12",
+        "tag": "DB103.PORCENTAJE_ON",
+        "maquina": "I1A",
+        "variable": "disponibilidad_t3",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_DATA.ESTADO_MAQUINA",
+        "maquina": "I1B",
+        "variable": "estado_maquina",
+        "unidad": "",
+        "activo": true,
+        "clase": "estado"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_1\".PV_VEL_HSC2",
+        "maquina": "I1B",
+        "variable": "vel_salida",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "TAG_29",
+        "maquina": "I1B",
+        "variable": "vel_alimentacion",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_1\".PV_CONTADOR2",
+        "maquina": "I1B",
+        "variable": "metros",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".PRODUCCION_TURNO1",
+        "maquina": "I1B",
+        "variable": "produccion_t1",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".PRODUCCION_TURNO2",
+        "maquina": "I1B",
+        "variable": "produccion_t2",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".PRODUCCION_TURNO3",
+        "maquina": "I1B",
+        "variable": "produccion_t3",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".TRABAJO_1",
+        "maquina": "I1B",
+        "variable": "horas_marcha_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".TRABAJO_2",
+        "maquina": "I1B",
+        "variable": "horas_marcha_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".TRABAJO_3",
+        "maquina": "I1B",
+        "variable": "horas_marcha_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".PAUSA_1",
+        "maquina": "I1B",
+        "variable": "horas_detenida_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".PAUSA_2",
+        "maquina": "I1B",
+        "variable": "horas_detenida_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".PAUSA_3",
+        "maquina": "I1B",
+        "variable": "horas_detenida_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "TOT_HORAS.HOROMETRO_ON",
+        "maquina": "I1B",
+        "variable": "horometro",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_DATA.TURNO1_INI",
+        "maquina": "I1B",
+        "variable": "turno1_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_DATA.TURNO1_FIN",
+        "maquina": "I1B",
+        "variable": "turno1_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_DATA.TURNO1_ACT",
+        "maquina": "I1B",
+        "variable": "turno1_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_DATA.TURNO2_INI",
+        "maquina": "I1B",
+        "variable": "turno2_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_DATA.TURNO2_FIN",
+        "maquina": "I1B",
+        "variable": "turno2_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_DATA.TURNO2_ACT",
+        "maquina": "I1B",
+        "variable": "turno2_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_DATA.TURNO3_INI",
+        "maquina": "I1B",
+        "variable": "turno3_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_DATA.TURNO3_FIN",
+        "maquina": "I1B",
+        "variable": "turno3_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_DATA.TURNO3_ACT",
+        "maquina": "I1B",
+        "variable": "turno3_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".TRABAJO_TOTAL",
+        "maquina": "I1B",
+        "variable": "horas_marcha_total",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".PAUSA_TOTAL",
+        "maquina": "I1B",
+        "variable": "horas_detenida_total",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "\"Bloque de datos_2\".PRODUCCION_TOTAL",
+        "maquina": "I1B",
+        "variable": "produccion_total",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_TOT_TURNO1.PORCENTAJE_ON",
+        "maquina": "I1B",
+        "variable": "disponibilidad_t1",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_TOT_TURNO2.PORCENTAJE_ON",
+        "maquina": "I1B",
+        "variable": "disponibilidad_t2",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.16",
+        "tag": "DB_TOT_TURNO3.PORCENTAJE_ON",
+        "maquina": "I1B",
+        "variable": "disponibilidad_t3",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_DATA.ESTADO_MAQUINA",
+        "maquina": "R2A",
+        "variable": "estado_maquina",
+        "unidad": "",
+        "activo": true,
+        "clase": "estado"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
+        "maquina": "R2A",
+        "variable": "vel_maquina",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "TOT_HORAS.TOT_HORAS[0]",
+        "maquina": "R2A",
+        "variable": "horas_marcha_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "TOT_HORAS.TOT_HORAS[2]",
+        "maquina": "R2A",
+        "variable": "horas_marcha_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "TOT_HORAS.TOT_HORAS[4]",
+        "maquina": "R2A",
+        "variable": "horas_marcha_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "TOT_HORAS.TOT_HORAS[1]",
+        "maquina": "R2A",
+        "variable": "horas_detenida_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "TOT_HORAS.TOT_HORAS[3]",
+        "maquina": "R2A",
+        "variable": "horas_detenida_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "TOT_HORAS.TOT_HORAS[5]",
+        "maquina": "R2A",
+        "variable": "horas_detenida_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "TOT_HORAS.HOROMETRO_ON",
+        "maquina": "R2A",
+        "variable": "horometro",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_DATA.TURNO1_INI",
+        "maquina": "R2A",
+        "variable": "turno1_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_DATA.TURNO1_FIN",
+        "maquina": "R2A",
+        "variable": "turno1_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_DATA.TURNO1_ACT",
+        "maquina": "R2A",
+        "variable": "turno1_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_DATA.TURNO2_INI",
+        "maquina": "R2A",
+        "variable": "turno2_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_DATA.TURNO2_FIN",
+        "maquina": "R2A",
+        "variable": "turno2_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_DATA.TURNO2_ACT",
+        "maquina": "R2A",
+        "variable": "turno2_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_DATA.TURNO3_INI",
+        "maquina": "R2A",
+        "variable": "turno3_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_DATA.TURNO3_FIN",
+        "maquina": "R2A",
+        "variable": "turno3_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_DATA.TURNO3_ACT",
+        "maquina": "R2A",
+        "variable": "turno3_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_TOT_TURNO1.PORCENTAJE_ON",
+        "maquina": "R2A",
+        "variable": "disponibilidad_t1",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_TOT_TURNO2.PORCENTAJE_ON",
+        "maquina": "R2A",
+        "variable": "disponibilidad_t2",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.20",
+        "tag": "DB_TOT_TURNO3.PORCENTAJE_ON",
+        "maquina": "R2A",
+        "variable": "disponibilidad_t3",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_DATA.ESTADO_MAQUINA",
+        "maquina": "R2B",
+        "variable": "estado_maquina",
+        "unidad": "",
+        "activo": true,
+        "clase": "estado"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
+        "maquina": "R2B",
+        "variable": "vel_maquina",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "TOT_HORAS.TOT_HORAS[0]",
+        "maquina": "R2B",
+        "variable": "horas_marcha_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "TOT_HORAS.TOT_HORAS[2]",
+        "maquina": "R2B",
+        "variable": "horas_marcha_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "TOT_HORAS.TOT_HORAS[4]",
+        "maquina": "R2B",
+        "variable": "horas_marcha_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "TOT_HORAS.TOT_HORAS[1]",
+        "maquina": "R2B",
+        "variable": "horas_detenida_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "TOT_HORAS.TOT_HORAS[3]",
+        "maquina": "R2B",
+        "variable": "horas_detenida_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "TOT_HORAS.TOT_HORAS[5]",
+        "maquina": "R2B",
+        "variable": "horas_detenida_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "TOT_HORAS.HOROMETRO_ON",
+        "maquina": "R2B",
+        "variable": "horometro",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_DATA.TURNO1_INI",
+        "maquina": "R2B",
+        "variable": "turno1_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_DATA.TURNO1_FIN",
+        "maquina": "R2B",
+        "variable": "turno1_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_DATA.TURNO1_ACT",
+        "maquina": "R2B",
+        "variable": "turno1_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_DATA.TURNO2_INI",
+        "maquina": "R2B",
+        "variable": "turno2_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_DATA.TURNO2_FIN",
+        "maquina": "R2B",
+        "variable": "turno2_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_DATA.TURNO2_ACT",
+        "maquina": "R2B",
+        "variable": "turno2_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_DATA.TURNO3_INI",
+        "maquina": "R2B",
+        "variable": "turno3_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_DATA.TURNO3_FIN",
+        "maquina": "R2B",
+        "variable": "turno3_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_DATA.TURNO3_ACT",
+        "maquina": "R2B",
+        "variable": "turno3_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_TOT_TURNO1.PORCENTAJE_ON",
+        "maquina": "R2B",
+        "variable": "disponibilidad_t1",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_TOT_TURNO2.PORCENTAJE_ON",
+        "maquina": "R2B",
+        "variable": "disponibilidad_t2",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.24",
+        "tag": "DB_TOT_TURNO3.PORCENTAJE_ON",
+        "maquina": "R2B",
+        "variable": "disponibilidad_t3",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_DATA.ESTADO_MAQUINA",
+        "maquina": "I2A",
+        "variable": "estado_maquina",
+        "unidad": "",
+        "activo": true,
+        "clase": "estado"
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "\"Bloque de datos_100\".VEL_ESTIRO",
+        "maquina": "I2A",
+        "variable": "vel_salida",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "\"Bloque de datos_100\".VEL_ALIMENTACION",
+        "maquina": "I2A",
+        "variable": "vel_alimentacion",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "TOT_HORAS.HOROMETRO_ON",
+        "maquina": "I2A",
+        "variable": "horometro",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_DATA.TURNO1_INI",
+        "maquina": "I2A",
+        "variable": "turno1_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_DATA.TURNO1_FIN",
+        "maquina": "I2A",
+        "variable": "turno1_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_DATA.TURNO1_ACT",
+        "maquina": "I2A",
+        "variable": "turno1_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_DATA.TURNO2_INI",
+        "maquina": "I2A",
+        "variable": "turno2_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_DATA.TURNO2_FIN",
+        "maquina": "I2A",
+        "variable": "turno2_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_DATA.TURNO2_ACT",
+        "maquina": "I2A",
+        "variable": "turno2_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_DATA.TURNO3_INI",
+        "maquina": "I2A",
+        "variable": "turno3_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_DATA.TURNO3_FIN",
+        "maquina": "I2A",
+        "variable": "turno3_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_DATA.TURNO3_ACT",
+        "maquina": "I2A",
+        "variable": "turno3_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_TOT_TURNO1.PORCENTAJE_ON",
+        "maquina": "I2A",
+        "variable": "disponibilidad_t1",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_TOT_TURNO2.PORCENTAJE_ON",
+        "maquina": "I2A",
+        "variable": "disponibilidad_t2",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.22",
+        "tag": "DB_TOT_TURNO3.PORCENTAJE_ON",
+        "maquina": "I2A",
+        "variable": "disponibilidad_t3",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_DATA.ESTADO_MAQUINA",
+        "maquina": "I2B",
+        "variable": "estado_maquina",
+        "unidad": "",
+        "activo": true,
+        "clase": "estado"
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "\"Bloque de datos_100\".VEL_ESTIRO",
+        "maquina": "I2B",
+        "variable": "vel_salida",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "\"Bloque de datos_100\".VEL_ALIMENTACION",
+        "maquina": "I2B",
+        "variable": "vel_alimentacion",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "TOT_HORAS.HOROMETRO_ON",
+        "maquina": "I2B",
+        "variable": "horometro",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_DATA.TURNO1_INI",
+        "maquina": "I2B",
+        "variable": "turno1_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_DATA.TURNO1_FIN",
+        "maquina": "I2B",
+        "variable": "turno1_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_DATA.TURNO1_ACT",
+        "maquina": "I2B",
+        "variable": "turno1_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_DATA.TURNO2_INI",
+        "maquina": "I2B",
+        "variable": "turno2_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_DATA.TURNO2_FIN",
+        "maquina": "I2B",
+        "variable": "turno2_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_DATA.TURNO2_ACT",
+        "maquina": "I2B",
+        "variable": "turno2_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_DATA.TURNO3_INI",
+        "maquina": "I2B",
+        "variable": "turno3_inicio",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_DATA.TURNO3_FIN",
+        "maquina": "I2B",
+        "variable": "turno3_fin",
+        "unidad": "",
+        "activo": true,
+        "clase": null
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_DATA.TURNO3_ACT",
+        "maquina": "I2B",
+        "variable": "turno3_activo",
+        "unidad": "",
+        "activo": true,
+        "clase": "turno"
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_TOT_TURNO1.PORCENTAJE_ON",
+        "maquina": "I2B",
+        "variable": "disponibilidad_t1",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_TOT_TURNO2.PORCENTAJE_ON",
+        "maquina": "I2B",
+        "variable": "disponibilidad_t2",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.26",
+        "tag": "DB_TOT_TURNO3.PORCENTAJE_ON",
+        "maquina": "I2B",
+        "variable": "disponibilidad_t3",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.52",
+        "tag": "DB_DATA.ESTADO_MAQUINA",
+        "maquina": "R6A",
+        "variable": "estado_maquina",
+        "unidad": "",
+        "activo": true,
+        "clase": "estado"
+      },
+      {
+        "plc_id": "172.16.50.52",
+        "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
+        "maquina": "R6A",
+        "variable": "vel_maquina",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.52",
+        "tag": "TOT_HORAS.HOROMETRO_ON",
+        "maquina": "R6A",
+        "variable": "horometro",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.52",
+        "tag": "DB_TOT_TURNO1.PORCENTAJE_ON",
+        "maquina": "R6A",
+        "variable": "disponibilidad_t1",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.52",
+        "tag": "DB_TOT_TURNO2.PORCENTAJE_ON",
+        "maquina": "R6A",
+        "variable": "disponibilidad_t2",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.52",
+        "tag": "DB_TOT_TURNO3.PORCENTAJE_ON",
+        "maquina": "R6A",
+        "variable": "disponibilidad_t3",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "DB_DATA.ESTADO_MAQUINA",
+        "maquina": "I6B",
+        "variable": "estado_maquina",
+        "unidad": "",
+        "activo": true,
+        "clase": "estado"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_1\".PV_VEL_HSC2",
+        "maquina": "I6B",
+        "variable": "vel_salida",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "TAG_29",
+        "maquina": "I6B",
+        "variable": "vel_alimentacion",
+        "unidad": "m/min",
+        "activo": true,
+        "clase": "velocidad"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_1\".PV_CONTADOR2",
+        "maquina": "I6B",
+        "variable": "metros",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".PRODUCCION_TURNO1",
+        "maquina": "I6B",
+        "variable": "produccion_t1",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".PRODUCCION_TURNO2",
+        "maquina": "I6B",
+        "variable": "produccion_t2",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".PRODUCCION_TURNO3",
+        "maquina": "I6B",
+        "variable": "produccion_t3",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".TRABAJO_1",
+        "maquina": "I6B",
+        "variable": "horas_marcha_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".TRABAJO_2",
+        "maquina": "I6B",
+        "variable": "horas_marcha_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".TRABAJO_3",
+        "maquina": "I6B",
+        "variable": "horas_marcha_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".PAUSA_1",
+        "maquina": "I6B",
+        "variable": "horas_detenida_t1",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".PAUSA_2",
+        "maquina": "I6B",
+        "variable": "horas_detenida_t2",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".PAUSA_3",
+        "maquina": "I6B",
+        "variable": "horas_detenida_t3",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "TOT_HORAS.HOROMETRO_ON",
+        "maquina": "I6B",
+        "variable": "horometro",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".TRABAJO_TOTAL",
+        "maquina": "I6B",
+        "variable": "horas_marcha_total",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".PAUSA_TOTAL",
+        "maquina": "I6B",
+        "variable": "horas_detenida_total",
+        "unidad": "h",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "\"Bloque de datos_2\".PRODUCCION_TOTAL",
+        "maquina": "I6B",
+        "variable": "produccion_total",
+        "unidad": "m",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "DB_TOT_TURNO1.PORCENTAJE_ON",
+        "maquina": "I6B",
+        "variable": "disponibilidad_t1",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "DB_TOT_TURNO2.PORCENTAJE_ON",
+        "maquina": "I6B",
+        "variable": "disponibilidad_t2",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      },
+      {
+        "plc_id": "172.16.50.58",
+        "tag": "DB_TOT_TURNO3.PORCENTAJE_ON",
+        "maquina": "I6B",
+        "variable": "disponibilidad_t3",
+        "unidad": "%",
+        "activo": true,
+        "clase": "contador"
+      }
+    ]
+  }
+}

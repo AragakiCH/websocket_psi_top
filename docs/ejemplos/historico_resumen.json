@@ -1,0 +1,127 @@
+{
+  "peticion": "GET /historico/resumen?maquina=I1A&maquina=I3A&maquina=R1A&maquina=I2A&desde=2026-12-01T00:00:00&hasta=2026-12-02T00:00:00",
+  "status": 200,
+  "respuesta": {
+    "desde": "2026-12-01T00:00:00",
+    "hasta": "2026-12-02T00:00:00",
+    "hueco_s": 180,
+    "maquinas": [
+      {
+        "maquina": "I1A",
+        "maquina_datos": "I1A",
+        "lecturas": 19866,
+        "velocidad": {
+          "variable": "vel_salida",
+          "unidad": "m/min",
+          "promedio": 11.402,
+          "max": 13.0,
+          "min_en_marcha": 11.0,
+          "promedio_en_marcha": 11.997
+        },
+        "horas": {
+          "en_marcha": 22.33,
+          "detenida": 1.17,
+          "sin_datos": 0.5
+        },
+        "disponibilidad_pct": 95.04,
+        "paradas": {
+          "cantidad": 3,
+          "mas_larga_s": 2700,
+          "mas_larga_inicio": "2026-12-01T18:30:00"
+        },
+        "produccion_m": 16044.0,
+        "motivo": null,
+        "motivos": {}
+      },
+      {
+        "maquina": "I3A",
+        "maquina_datos": "I1A",
+        "lecturas": 19866,
+        "velocidad": {
+          "variable": "vel_salida",
+          "unidad": "m/min",
+          "promedio": 11.402,
+          "max": 13.0,
+          "min_en_marcha": 11.0,
+          "promedio_en_marcha": 11.997
+        },
+        "horas": {
+          "en_marcha": 22.33,
+          "detenida": 1.17,
+          "sin_datos": 0.5
+        },
+        "disponibilidad_pct": 95.04,
+        "paradas": {
+          "cantidad": 3,
+          "mas_larga_s": 2700,
+          "mas_larga_inicio": "2026-12-01T18:30:00"
+        },
+        "produccion_m": 16044.0,
+        "motivo": null,
+        "motivos": {}
+      },
+      {
+        "maquina": "R1A",
+        "maquina_datos": "R1A",
+        "lecturas": 10082,
+        "velocidad": {
+          "variable": "vel_maquina",
+          "unidad": "m/min",
+          "promedio": 11.582,
+          "max": 13.0,
+          "min_en_marcha": 11.0,
+          "promedio_en_marcha": 11.998
+        },
+        "horas": {
+          "en_marcha": 23.17,
+          "detenida": 0.83,
+          "sin_datos": 0.0
+        },
+        "disponibilidad_pct": 96.53,
+        "paradas": {
+          "cantidad": 2,
+          "mas_larga_s": 2400,
+          "mas_larga_inicio": "2026-12-01T07:00:00"
+        },
+        "produccion_m": null,
+        "motivo": "la máquina no tiene contadores de producción en el modelo",
+        "motivos": {
+          "produccion_m": "la máquina no tiene contadores de producción en el modelo"
+        }
+      },
+      {
+        "maquina": "I2A",
+        "maquina_datos": "I2A",
+        "lecturas": 0,
+        "velocidad": {
+          "variable": "vel_salida",
+          "unidad": "m/min",
+          "promedio": null,
+          "max": null,
+          "min_en_marcha": null,
+          "promedio_en_marcha": null
+        },
+        "horas": {
+          "en_marcha": null,
+          "detenida": null,
+          "sin_datos": 24.0
+        },
+        "disponibilidad_pct": null,
+        "paradas": {
+          "cantidad": null,
+          "mas_larga_s": null,
+          "mas_larga_inicio": null
+        },
+        "produccion_m": null,
+        "motivo": "sin lecturas de estado_maquina en el rango; sin lecturas de vel_salida en el rango; la máquina no tiene contadores de producción en el modelo",
+        "motivos": {
+          "horas": "sin lecturas de estado_maquina en el rango",
+          "disponibilidad_pct": "sin lecturas de estado_maquina en el rango",
+          "paradas": "sin lecturas de estado_maquina en el rango",
+          "velocidad": "sin lecturas de vel_salida en el rango",
+          "produccion_m": "la máquina no tiene contadores de producción en el modelo"
+        }
+      }
+    ]
+  }
+}

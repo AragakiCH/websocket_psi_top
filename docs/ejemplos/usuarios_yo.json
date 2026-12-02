@@ -1,0 +1,11 @@
+{
+  "peticion": "GET /usuarios/yo   (Authorization: Bearer <token>)",
+  "status": 200,
+  "respuesta": {
+    "id": 3,
+    "nombre": "Ana Torres",
+    "correo": "ana.torres@psi-tops.example",
+    "rol": "supervisor",
+    "expira": "2026-12-03T00:57:01"
+  }
+}
