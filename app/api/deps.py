@@ -90,8 +90,9 @@ def consultas_de(request: Request):
 def con_bd(fn):
     """
     Decorador para endpoints que usan la BD: traduce `ErrorBd` a 503 (la base
-    no está) y `pymssql.Error` a 400/500 con el mensaje del servidor, para
-    que el cliente sepa si el problema es de conexión o de datos.
+    no está) y los errores de PostgreSQL a 409 (dato duplicado o en uso) o
+    400 con el mensaje del servidor, para que el cliente sepa si el problema
+    es de conexión o de datos.
     """
     import functools
     import inspect
@@ -108,10 +109,10 @@ def con_bd(fn):
         except ErrorBd as exc:
             raise HTTPException(503, str(exc))
         except Exception as exc:  # noqa: BLE001
-            import pymssql
-            if isinstance(exc, pymssql.IntegrityError):
+            import psycopg2
+            if isinstance(exc, psycopg2.IntegrityError):
                 raise HTTPException(409, _mensaje_sql(exc))
-            if isinstance(exc, pymssql.Error):
+            if isinstance(exc, psycopg2.Error):
                 raise HTTPException(400, _mensaje_sql(exc))
             raise
 
@@ -128,12 +129,13 @@ def con_bd(fn):
 
 
 def _mensaje_sql(exc: Exception) -> str:
-    """pymssql envuelve el error en una tupla (código, bytes); se saca el texto."""
-    args = getattr(exc, "args", ())
-    if len(args) >= 2 and isinstance(args[1], (bytes, bytearray)):
-        texto = args[1].decode("utf-8", errors="replace")
-        return f"SQL Server (error {args[0]}): {texto.split('DB-Lib')[0].strip()}"
-    return f"SQL Server: {exc}"
+    """El mensaje principal del servidor, con su código SQLSTATE y el detalle si lo trae."""
+    diag = getattr(exc, "diag", None)
+    principal = (getattr(diag, "message_primary", None) or str(exc)).strip()
+    detalle = (getattr(diag, "message_detail", None) or "").strip()
+    codigo = getattr(exc, "pgcode", None)
+    texto = f"PostgreSQL ({codigo}): {principal}" if codigo else f"PostgreSQL: {principal}"
+    return f"{texto} {detalle}".strip()
 
 
 def escritura_store_de(request: Request):

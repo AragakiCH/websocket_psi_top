@@ -2,28 +2,41 @@
 """
 conexion.py
 ===========
-La conexión con SQL Server (`psi_top`) que VIVE en el backend.
+La conexión con PostgreSQL (`psi_top`) que VIVE en el backend.
 
   * La configuración (host, puerto, base, usuario, contraseña) se guarda en
     `datos/db_conexion.json` con la contraseña cifrada (misma clave Fernet
     que `plcs.json`). Se da de alta o se cambia con `POST /db/conexion`;
     sobrevive a reinicios del servicio.
-  * Un SUPERVISOR abre un pequeño pool de conexiones `pymssql`, lo vigila
+  * Un SUPERVISOR abre un pequeño pool de conexiones `psycopg2`, lo vigila
     con `SELECT 1` cada pocos segundos y, si el servidor se cae o se
-    reinicia (el NAS, por ejemplo), reconecta solo con backoff exponencial.
-    Nadie tiene que volver a introducir credenciales.
+    reinicia, reconecta solo con backoff exponencial. Nadie tiene que
+    volver a introducir credenciales.
+  * Al conectar aplica `esquema.sql` (idempotente): en una base recién
+    creada deja las tablas hechas; en una que ya las tiene no toca nada.
   * Todo el acceso pasa por `consultar` / `ejecutar` / `ejecutar_muchos`,
-    que corren el trabajo bloqueante de pymssql en un hilo para no parar
+    que corren el trabajo bloqueante del driver en un hilo para no parar
     el bucle asyncio donde viven los PLCs y el WebSocket.
 
-pymssql trae FreeTDS dentro del wheel: no hay que instalar el driver ODBC
-de Microsoft en el contenedor. Placeholders: `%s` (posicionales) o
-`%(nombre)s`. NUNCA se interpola un valor en el SQL con f-strings.
+psycopg2-binary trae libpq dentro del wheel: no hay que instalar nada más
+en el contenedor. Placeholders: `%s` (posicionales) o `%(nombre)s`; un `%`
+literal en una sentencia con parámetros se escribe `%%`. NUNCA se interpola
+un valor en el SQL con f-strings.
+
+FECHAS. Todas las columnas son TIMESTAMP sin zona, en hora local de planta.
+Cada sesión fija su zona (la de la variable TZ del backend o, si no la hay,
+el desfase del reloj local) para que LOCALTIMESTAMP —los valores por
+defecto— dé esa misma hora local sea cual sea la zona del servidor.
+
+Hasta la v1.6 la base era SQL Server (pymssql). Para traer los datos de
+allí: `python -m app.db.migrar_sqlserver` (ver docs/POSTGRES.md).
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import re
 import threading
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -35,10 +48,55 @@ from app.stores.base import Cifrador, escribir_json_atomico, leer_json_tolerante
 logger = logging.getLogger("db.conexion")
 
 FICHERO = "db_conexion.json"
+ESQUEMA = Path(__file__).with_name("esquema.sql")
+PUERTO = 5432
+USUARIO = "psi_top"
 
 
 def _ahora_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _params(params: Any) -> Any:
+    """Sin parámetros se pasa None: así un `%` literal en el SQL no se toma por marcador."""
+    if isinstance(params, (list, tuple)):
+        return tuple(params) if params else None
+    return params or None
+
+
+def _version_corta(texto: Any) -> str:
+    """`PostgreSQL 16.4 (Debian…) on x86_64…` → `PostgreSQL 16.4 (Debian…)`."""
+    linea = str(texto or "").splitlines()[0] if texto else ""
+    return linea.split(" on ")[0].strip()
+
+
+def _zona_de_sesion() -> str:
+    """
+    Sentencia que fija la zona horaria de la sesión a la hora local del
+    backend: por nombre si TZ lo da (`America/Lima`), y si no por el desfase
+    actual del reloj (`-05:00`).
+    """
+    tz = (os.environ.get("TZ") or "").strip()
+    if tz and re.fullmatch(r"[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+){1,2}", tz):
+        return f"SET TIME ZONE '{tz}'"
+    desfase = datetime.now().astimezone().utcoffset()
+    minutos = int(desfase.total_seconds() // 60) if desfase is not None else 0
+    signo = "-" if minutos < 0 else "+"
+    return f"SET TIME ZONE INTERVAL '{signo}{abs(minutos) // 60:02d}:{abs(minutos) % 60:02d}' HOUR TO MINUTE"
+
+
+def _deshacer(conn) -> None:
+    try:
+        conn.rollback()
+    except Exception:  # noqa: BLE001  (la conexión ya estaba caída)
+        pass
+
+
+def _autocommit(conn) -> None:
+    try:
+        conn.autocommit = True
+    except Exception:  # noqa: BLE001
+        pass
 
 
 class ErrorBd(RuntimeError):
@@ -52,9 +110,9 @@ class BdNoConfigurada(ErrorBd):
 @dataclass
 class ConfigDb:
     host: str
-    port: int = 1433
+    port: int = PUERTO
     database: str = "psi_top"
-    usuario: str = "sa"
+    usuario: str = USUARIO
     password: str = ""
     login_timeout: int = 10     # s para abrir sesión
     query_timeout: int = 30     # s por consulta
@@ -67,7 +125,7 @@ class ConfigDb:
 
 
 class ConexionDb:
-    """Pool de conexiones pymssql con supervisor de reconexión."""
+    """Pool de conexiones psycopg2 con supervisor de reconexión."""
 
     def __init__(self, carpeta: Path, healthcheck_interval: float = 15.0,
                  reconnect_max_delay: float = 30.0) -> None:
@@ -99,9 +157,9 @@ class ConexionDb:
             return None
         try:
             return ConfigDb(
-                host=str(d["host"]), port=int(d.get("port") or 1433),
+                host=str(d["host"]), port=int(d.get("port") or PUERTO),
                 database=str(d.get("database") or "psi_top"),
-                usuario=str(d.get("usuario") or "sa"),
+                usuario=str(d.get("usuario") or USUARIO),
                 password=self._cifrador.descifrar(d.get("password", "") or ""),
                 login_timeout=int(d.get("login_timeout") or 10),
                 query_timeout=int(d.get("query_timeout") or 30),
@@ -169,13 +227,14 @@ class ConexionDb:
         def _probar():
             conn = self._abrir(cfg)
             try:
-                cur = conn.cursor(as_dict=True)
-                cur.execute("SELECT @@VERSION AS version, DB_NAME() AS base, SUSER_SNAME() AS usuario, "
-                            "SYSDATETIME() AS hora_servidor")
+                cur = self._cursor(conn)
+                cur.execute("SELECT version() AS version, current_database() AS base, current_user AS usuario, "
+                            "LOCALTIMESTAMP(0) AS hora_servidor")
                 fila = cur.fetchone()
-                cur.execute("SELECT name FROM sys.tables ORDER BY name")
+                cur.execute("SELECT table_name AS name FROM information_schema.tables "
+                            "WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name")
                 tablas = [r["name"] for r in cur.fetchall()]
-                return {"ok": True, "version": str(fila["version"]).splitlines()[0],
+                return {"ok": True, "version": _version_corta(fila["version"]),
                         "base": fila["base"], "usuario": fila["usuario"],
                         "hora_servidor": str(fila["hora_servidor"]), "tablas": tablas}
             finally:
@@ -190,19 +249,53 @@ class ConexionDb:
     # ------------------------------------------------------------------ #
     @staticmethod
     def _abrir(cfg: ConfigDb):
-        import pymssql
-        return pymssql.connect(
-            server=cfg.host, port=cfg.port, user=cfg.usuario, password=cfg.password,
-            database=cfg.database, login_timeout=cfg.login_timeout, timeout=cfg.query_timeout,
-            charset="UTF-8", autocommit=True, tds_version="7.4")
+        import psycopg2
+        conn = psycopg2.connect(
+            host=cfg.host, port=cfg.port, user=cfg.usuario, password=cfg.password, dbname=cfg.database,
+            connect_timeout=cfg.login_timeout, application_name="psi_top_backend",
+            options=f"-c statement_timeout={int(cfg.query_timeout) * 1000}")
+        conn.autocommit = True
+        conn.set_client_encoding("UTF8")
+        with conn.cursor() as cur:
+            cur.execute(_zona_de_sesion())
+        return conn
+
+    @staticmethod
+    def _cursor(conn):
+        """Cursor que devuelve cada fila como diccionario {columna: valor}."""
+        from psycopg2.extras import RealDictCursor
+        return conn.cursor(cursor_factory=RealDictCursor)
+
+    def _aplicar_esquema(self, conn) -> None:
+        """Crea las tablas e índices que falten (esquema.sql es idempotente)."""
+        try:
+            sql = ESQUEMA.read_text(encoding="utf-8")
+        except OSError as exc:
+            logger.warning("No se pudo leer %s: %s", ESQUEMA, exc)
+            return
+        conn.autocommit = False
+        try:
+            with conn.cursor() as cur:
+                # Dos backends arrancando a la vez no deben pisarse creando lo mismo.
+                cur.execute("SELECT pg_advisory_xact_lock(770160)")
+                cur.execute(sql)
+            conn.commit()
+        except Exception as exc:  # noqa: BLE001  (usuario sin permiso de CREATE: se sigue con lo que haya)
+            conn.rollback()
+            logger.warning("No se pudo aplicar el esquema (%s). Se continúa con las tablas existentes.",
+                           str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__)
+        finally:
+            conn.autocommit = True
 
     def _conectar_pool(self) -> None:
         if self.config is None:
             raise BdNoConfigurada("No hay ninguna conexión configurada.")
         conn = self._abrir(self.config)
         cur = conn.cursor()
-        cur.execute("SELECT @@VERSION")
-        self.version_servidor = str(cur.fetchone()[0]).splitlines()[0]
+        cur.execute("SELECT version()")
+        self.version_servidor = _version_corta(cur.fetchone()[0])
+        if self.estado != "conectada":
+            self._aplicar_esquema(conn)
         with self._pool_lock:
             self._pool.append(conn)
         if self.estado != "conectada":
@@ -252,11 +345,16 @@ class ConexionDb:
             else:
                 conn.close()
 
-    def _es_desconexion(self, exc: Exception) -> bool:
-        import pymssql
-        if isinstance(exc, (pymssql.OperationalError, pymssql.InterfaceError)):
+    @staticmethod
+    def _es_desconexion(exc: Exception, conn=None) -> bool:
+        import psycopg2
+        from psycopg2 import errors
+        if conn is not None and getattr(conn, "closed", 0):
             return True
-        return "connection" in str(exc).lower() or "DB-Lib" in str(exc)
+        # Una consulta cancelada por tiempo (statement_timeout) no es una caída: la sesión sigue viva.
+        if isinstance(exc, errors.QueryCanceled):
+            return False
+        return isinstance(exc, (psycopg2.OperationalError, psycopg2.InterfaceError))
 
     def _con_conexion(self, fn):
         if self.config is None:
@@ -268,7 +366,7 @@ class ConexionDb:
         try:
             return fn(conn)
         except Exception as exc:
-            if self._es_desconexion(exc):
+            if self._es_desconexion(exc, conn):
                 rota = True
                 self.estado = "reconectando"
                 self.ultimo_error = f"{type(exc).__name__}: {exc}"[:400]
@@ -284,9 +382,9 @@ class ConexionDb:
     # ------------------------------------------------------------------ #
     async def consultar(self, sql: str, params: Sequence[Any] | Dict[str, Any] = ()) -> List[dict]:
         def _q(conn):
-            cur = conn.cursor(as_dict=True)
-            cur.execute(sql, tuple(params) if isinstance(params, (list, tuple)) else params)
-            return cur.fetchall()
+            cur = self._cursor(conn)
+            cur.execute(sql, _params(params))
+            return [dict(f) for f in cur.fetchall()]
         return await asyncio.to_thread(self._con_conexion, _q)
 
     async def consultar_uno(self, sql: str, params: Sequence[Any] | Dict[str, Any] = ()) -> Optional[dict]:
@@ -297,16 +395,15 @@ class ConexionDb:
         """Ejecuta una sentencia y devuelve las filas afectadas."""
         def _e(conn):
             cur = conn.cursor()
-            cur.execute(sql, tuple(params) if isinstance(params, (list, tuple)) else params)
+            cur.execute(sql, _params(params))
             return cur.rowcount
         return await asyncio.to_thread(self._con_conexion, _e)
 
     async def insertar(self, sql: str, params: Sequence[Any] | Dict[str, Any] = ()) -> int:
-        """INSERT que devuelve el id generado (SCOPE_IDENTITY)."""
+        """INSERT que devuelve el id generado (se le añade `RETURNING id`)."""
         def _i(conn):
             cur = conn.cursor()
-            cur.execute(sql + "; SELECT CAST(SCOPE_IDENTITY() AS BIGINT)",
-                        tuple(params) if isinstance(params, (list, tuple)) else params)
+            cur.execute(sql.rstrip().rstrip(";") + " RETURNING id", _params(params))
             fila = cur.fetchone()
             return int(fila[0]) if fila and fila[0] is not None else 0
         return await asyncio.to_thread(self._con_conexion, _i)
@@ -318,33 +415,33 @@ class ConexionDb:
             return 0
 
         def _m(conn):
-            conn.autocommit(False)
+            conn.autocommit = False
             try:
                 cur = conn.cursor()
                 cur.executemany(sql, filas)
                 conn.commit()
             except Exception:
-                conn.rollback()
+                _deshacer(conn)
                 raise
             finally:
-                conn.autocommit(True)
+                _autocommit(conn)
             return len(filas)
         return await asyncio.to_thread(self._con_conexion, _m)
 
     async def transaccion(self, fn) -> Any:
         """Ejecuta `fn(cursor)` dentro de una transacción (commit/rollback)."""
         def _t(conn):
-            conn.autocommit(False)
+            conn.autocommit = False
             try:
-                cur = conn.cursor(as_dict=True)
+                cur = self._cursor(conn)
                 salida = fn(cur)
                 conn.commit()
                 return salida
             except Exception:
-                conn.rollback()
+                _deshacer(conn)
                 raise
             finally:
-                conn.autocommit(True)
+                _autocommit(conn)
         return await asyncio.to_thread(self._con_conexion, _t)
 
     # ------------------------------------------------------------------ #

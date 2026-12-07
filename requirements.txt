@@ -28,10 +28,12 @@ python-snap7==3.0.0          # S7comm por el puerto 102 (S7-1200 sin OPC UA, S7-
                              # Incluye la librería snap7 nativa en el wheel: no hay DLL
                              # que instalar aparte en Windows x64 / Linux x64.
 
-# --- Base de datos SQL Server (psi_top) --------------------------------------
-pymssql>=2.3.11,<3        # Cliente SQL Server con FreeTDS DENTRO del wheel: no hace
-                             # falta el ODBC Driver de Microsoft ni unixodbc en el contenedor.
-                             # Wheels para Python 3.10-3.13 en Linux x64 y Windows.
+# --- Base de datos PostgreSQL (psi_top) ---------------------------------------
+psycopg2-binary>=2.9.9,<3    # Cliente PostgreSQL con libpq DENTRO del wheel: no hay que
+                             # instalar nada más en el contenedor ni en Windows.
+pymssql>=2.3.11,<3           # SOLO para el migrador (python -m app.db.migrar_sqlserver), que
+                             # lee la base antigua de SQL Server. El backend ya no lo usa:
+                             # se puede quitar esta línea cuando no quede nada que migrar.
 
 # --- Exportación a Excel ---------------------------------------------------
 openpyxl==3.1.5              # Genera los .xlsx con formato, estadísticas y gráfico

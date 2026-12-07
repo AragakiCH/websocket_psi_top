@@ -28,10 +28,10 @@ Los genera `python -m tests.generar_ejemplos`, que levanta el backend entero con
 
 * dos **PLC simulados** (servidor S7 de snap7) con las listas de tags reales de
   I1A y R1A;
-* una base **DuckDB** que ejecuta el T-SQL de los repositorios, con tres días de
+* una base **PostgreSQL** de verdad (la de las pruebas), con tres días de
   lecturas **simuladas** de I1A y R1A: paradas a las 09:00 (20 min), 13:00
   (5 min) y 18:30 (45 min), y media hora sin comunicación a las 02:00.
 
 Es decir: la **forma** de cada respuesta es exactamente la del backend, pero
-los **números** no son de la planta, y la base no es SQL Server (las cifras de
+los **números** no son de la planta (las cifras de
 `almacenamiento` son las de esa base de pruebas).

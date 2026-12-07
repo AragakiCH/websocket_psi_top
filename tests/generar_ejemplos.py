@@ -9,11 +9,11 @@ Saca una respuesta REAL de cada endpoint nuevo de la v1.6.0 y la deja en
 
 Levanta el backend entero (como en las pruebas) con:
   * dos PLC SIMULADOS (snap7) con las listas de tags reales de I1A y R1A;
-  * una base de datos DuckDB que ejecuta el T-SQL de los repositorios, con
-    tres días de lecturas simuladas de I1A y R1A (tests/datos_simulados.py).
+  * una base PostgreSQL de verdad (tests/bd_pg.py), con tres días de
+    lecturas simuladas de I1A y R1A (tests/datos_simulados.py).
 
-Son respuestas del código real, pero los DATOS son simulados y la base no es
-SQL Server: valen para ver la forma exacta de cada respuesta, no como medida
+Son respuestas del código real sobre PostgreSQL, pero los DATOS son
+simulados: valen para ver la forma exacta de cada respuesta, no como medida
 de la planta.
 """
 from __future__ import annotations
@@ -47,14 +47,14 @@ def main() -> None:
     from fastapi.testclient import TestClient
 
     from app.main import app
-    from tests.bd_duck import BdDuck
+    from tests.bd_pg import BdPg
     from tests.datos_simulados import dia_de_maquina
     from tests.plc_simulado import PlcSimulado
 
     ahora = datetime.now().replace(microsecond=0)
     hoy = ahora.replace(hour=0, minute=0, second=0)
     ayer, anteayer = hoy - timedelta(days=1), hoy - timedelta(days=2)
-    bd = BdDuck()
+    bd = BdPg()
     bd.cargar(sorted(
         dia_de_maquina("I1A", dia=anteayer, hasta=ahora - timedelta(seconds=90))
         + dia_de_maquina("R1A", dia=anteayer, hasta=ahora - timedelta(seconds=90), velocidad="vel_maquina",
@@ -157,7 +157,7 @@ def main() -> None:
                  c.get("/usuarios/yo", headers={"X-API-Key": "", "Authorization": f"Bearer {token}"}))
         for plc in ("172.16.50.12", "172.16.50.10"):
             c.delete(f"/plcs/{plc}")
-        print("filas en la base simulada:", bd.contar(), "| consultas T-SQL ejecutadas:", len(bd.sql))
+        print("filas en la base de pruebas:", bd.contar(), "| consultas ejecutadas en PostgreSQL:", len(bd.sql))
 
 
 if __name__ == "__main__":

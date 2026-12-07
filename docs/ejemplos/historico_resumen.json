@@ -1,9 +1,9 @@
 {
-  "peticion": "GET /historico/resumen?maquina=I1A&maquina=I3A&maquina=R1A&maquina=I2A&desde=2026-12-01T00:00:00&hasta=2026-12-02T00:00:00",
+  "peticion": "GET /historico/resumen?maquina=I1A&maquina=I3A&maquina=R1A&maquina=I2A&desde=2026-12-06T00:00:00&hasta=2026-12-07T00:00:00",
   "status": 200,
   "respuesta": {
-    "desde": "2026-12-01T00:00:00",
-    "hasta": "2026-12-02T00:00:00",
+    "desde": "2026-12-06T00:00:00",
+    "hasta": "2026-12-07T00:00:00",
     "hueco_s": 180,
     "maquinas": [
       {
@@ -27,7 +27,7 @@
         "paradas": {
           "cantidad": 3,
           "mas_larga_s": 2700,
-          "mas_larga_inicio": "2026-12-01T18:30:00"
+          "mas_larga_inicio": "2026-12-06T18:30:00"
         },
         "produccion_m": 16044.0,
         "motivo": null,
@@ -54,7 +54,7 @@
         "paradas": {
           "cantidad": 3,
           "mas_larga_s": 2700,
-          "mas_larga_inicio": "2026-12-01T18:30:00"
+          "mas_larga_inicio": "2026-12-06T18:30:00"
         },
         "produccion_m": 16044.0,
         "motivo": null,
@@ -81,7 +81,7 @@
         "paradas": {
           "cantidad": 2,
           "mas_larga_s": 2400,
-          "mas_larga_inicio": "2026-12-01T07:00:00"
+          "mas_larga_inicio": "2026-12-06T07:00:00"
         },
         "produccion_m": null,
         "motivo": "la máquina no tiene contadores de producción en el modelo",

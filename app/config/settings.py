@@ -71,16 +71,16 @@ class Settings(BaseSettings):
     planta_inicial: str = Field(default="app/config/planta_psi_tops.json")
 
     # ------------------------------------------------------------------ #
-    # Base de datos SQL Server (psi_top)
+    # Base de datos PostgreSQL (psi_top)
     # ------------------------------------------------------------------ #
     # La conexión se da de alta normalmente con POST /db/conexion y queda
     # guardada (cifrada) en datos/db_conexion.json. Estas variables son solo
     # un valor INICIAL: si no hay fichero y PLC_DB_HOST está definida, se
     # usan para configurar la conexión en el primer arranque.
     db_host: str = Field(default="")
-    db_port: int = Field(default=1433)
+    db_port: int = Field(default=5432)
     db_name: str = Field(default="psi_top")
-    db_user: str = Field(default="sa")
+    db_user: str = Field(default="psi_top")
     db_password: str = Field(default="")
     db_healthcheck_interval: float = Field(default=15.0, description="Cada cuánto se comprueba la BD (s).")
     # Carpeta donde se dejan los .xlsx (grabaciones y exportaciones). Vacío =

@@ -288,7 +288,7 @@ Comandos del cliente: `{"tipo":"ping"}`, `{"tipo":"snapshot"}`,
 
 | Qué | Dónde |
 |---|---|
-| Conexión con SQL Server (vive en el backend, reconecta sola) | `POST /db/conexion` · `GET /db/conexion` |
+| Conexión con PostgreSQL (vive en el backend, reconecta sola) | `POST /db/conexion` · `GET /db/conexion` |
 | CRUD de `Usuarios`, `Turnos`, `Plc_VR`, `VR_maquina` | `/usuarios` · `/turnos` · `/plc-vr` · `/vr-maquina` |
 | Guardar tags del WebSocket en `Plc_VR` + `VR_maquina` | `PUT /historico/tags` → `POST /historico/iniciar` |
 | Variables del modelo de planta: se guardan solas (cadencia por clase) | `PUT /historico/automatico` · `PUT /historico/retencion` |

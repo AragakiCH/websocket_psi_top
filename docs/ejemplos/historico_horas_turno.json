@@ -1,5 +1,5 @@
 {
-  "peticion": "GET /historico/horas-turno?maquina=I1A&maquina=R1A&maquina=I2A&desde=2026-12-01T00:00:00&hasta=2026-12-02T00:00:00",
+  "peticion": "GET /historico/horas-turno?maquina=I1A&maquina=R1A&maquina=I2A&desde=2026-12-06T00:00:00&hasta=2026-12-07T00:00:00",
   "status": 200,
   "respuesta": [
     {

@@ -2,7 +2,7 @@
 """
 db_routes.py
 ============
-La conexión con SQL Server que vive en el backend.
+La conexión con PostgreSQL que vive en el backend.
 
   GET    /db/conexion          estado (configurada, conectada, versión, pool)
   POST   /db/conexion          guardar credenciales y conectar (persisten)   [API key]
@@ -20,13 +20,16 @@ from app.api.deps import auditar, db_de, exigir_api_key
 from app.db.conexion import ConfigDb, ErrorBd
 
 router = APIRouter(prefix="/db", tags=["Base de datos"])
+NOMBRES_DE_TABLA = {"usuarios": "Usuarios", "turnos": "Turnos", "plc_vr": "Plc_VR", "vr_maquina": "VR_maquina",
+                    "maquinas": "Maquinas", "variables_maquina": "Variables_maquina"}
 
 
 class NuevaConexion(BaseModel):
-    host: str = Field(..., examples=["192.168.1.50"], description="IP o nombre del NAS / servidor SQL.")
-    port: int = Field(default=1433, ge=1, le=65535, description="1435 para el contenedor psi_top_db del NAS.")
+    host: str = Field(..., examples=["psi_top_pg"], description="Nombre del contenedor de PostgreSQL (si comparten "
+                                                                "red de Docker) o IP del servidor.")
+    port: int = Field(default=5432, ge=1, le=65535)
     database: str = Field(default="psi_top")
-    usuario: str = Field(default="sa")
+    usuario: str = Field(default="psi_top")
     password: str = Field(...)
     login_timeout: int = Field(default=10, ge=1, le=120)
     query_timeout: int = Field(default=30, ge=1, le=600)
@@ -42,9 +45,9 @@ class NuevaConexion(BaseModel):
 @router.get("/conexion", summary="Estado de la conexión con la base de datos",
             responses={200: {"content": {"application/json": {"example": {
                 "configurada": True, "estado": "conectada",
-                "conexion": {"host": "192.168.1.50", "port": 1435, "database": "psi_top", "usuario": "sa",
+                "conexion": {"host": "psi_top_pg", "port": 5432, "database": "psi_top", "usuario": "psi_top",
                              "password": "********", "login_timeout": 10, "query_timeout": 30, "pool_size": 4},
-                "version_servidor": "Microsoft SQL Server 2022 (RTM-CU…)", "conectada_desde": "…",
+                "version_servidor": "PostgreSQL 16.4 (Debian 16.4-1.pgdg120+1)", "conectada_desde": "…",
                 "ultimo_error": "", "reconexiones": 0, "pool": {"libres": 1, "en_uso": 0}}}}}})
 async def estado(request: Request) -> dict:
     return db_de(request).publico()
@@ -53,9 +56,10 @@ async def estado(request: Request) -> dict:
 @router.post("/conexion", summary="Guardar la conexión y conectar",
              description="Guarda host, puerto, base, usuario y contraseña (cifrada) en la carpeta de datos "
                          "y abre la conexión. Queda viva en el backend: si el servidor se reinicia, "
-                         "reconecta solo. Para cambiarla, vuelve a llamar con los datos nuevos.")
+                         "reconecta solo. Para cambiarla, vuelve a llamar con los datos nuevos. Al conectar "
+                         "crea las tablas que falten (en una base vacía, todas).")
 async def configurar(request: Request, cuerpo: NuevaConexion = Body(..., examples=[
-        {"host": "192.168.1.50", "port": 1435, "database": "psi_top", "usuario": "sa", "password": "…"}]),
+        {"host": "psi_top_pg", "port": 5432, "database": "psi_top", "usuario": "psi_top", "password": "…"}]),
         usuario: str = Depends(exigir_api_key)) -> dict:
     db = db_de(request)
     resultado = await db.configurar(cuerpo.a_config())
@@ -95,10 +99,14 @@ async def eliminar(request: Request, usuario: str = Depends(exigir_api_key)) -> 
 @router.get("/tablas", summary="Tablas de la base y número de filas")
 async def tablas(request: Request) -> dict:
     try:
+        # n_live_tup: la cuenta que lleva el propio servidor (aproximada; no recorre las tablas).
         filas = await db_de(request).consultar(
-            "SELECT t.name AS tabla, SUM(p.rows) AS filas FROM sys.tables t "
-            "JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1) "
-            "GROUP BY t.name ORDER BY t.name")
+            "SELECT c.relname AS tabla, COALESCE(s.n_live_tup, 0) AS filas, "
+            "pg_total_relation_size(c.oid) / 1024 AS kb FROM pg_class c "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "LEFT JOIN pg_stat_user_tables s ON s.relid = c.oid "
+            "WHERE n.nspname = current_schema() AND c.relkind = 'r' ORDER BY c.relname")
     except ErrorBd as exc:
         raise HTTPException(503, str(exc))
-    return {"tablas": filas}
+    # Con el nombre de siempre (PostgreSQL los guarda en minúsculas).
+    return {"tablas": [{**f, "tabla": NOMBRES_DE_TABLA.get(f["tabla"], f["tabla"])} for f in filas]}

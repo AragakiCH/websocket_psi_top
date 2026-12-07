@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-Capa de base de datos, historizador, grabador y Excel, SIN SQL Server:
+Capa de base de datos, historizador, grabador y Excel, SIN servidor de base:
 
   * Los repositorios se ejecutan contra una BD "grabadora" que captura el SQL
-    y lo parsea como T-SQL (sqlglot): detecta sintaxis rota antes de llegar
-    al NAS.
+    y lo parsea como PostgreSQL (sqlglot): detecta sintaxis rota aunque no
+    haya servidor. La ejecución de verdad está en tests/test_postgres.py.
   * El historizador se alimenta con mensajes del flujo WS y se comprueba qué
     filas intenta insertar y cómo se comporta con la BD caída.
   * El grabador y el constructor de Excel generan un .xlsx real y se abre
@@ -69,11 +69,13 @@ class DbGrabadora:
         return 1
 
     async def insertar(self, sql, params=()):
-        self._anota(sql + "; SELECT CAST(SCOPE_IDENTITY() AS BIGINT)", params)
+        self._anota(sql + " RETURNING id", params)
         return 7
 
     async def transaccion(self, fn):
         class Cur:
+            rowcount = 0          # «el UPDATE no encontró la fila»: así el upsert pasa también por su INSERT
+
             def __init__(s):
                 s.ejecutadas = []
 
@@ -92,17 +94,15 @@ class DbGrabadora:
         return {"estado": self.estado}
 
 
-def _parsea_tsql(sql: str) -> None:
+def _parsea_sql(sql: str) -> None:
     sqlglot = pytest.importorskip("sqlglot")
     sql = re.sub(r"%\(\w+\)s|%s", "0", sql)
-    for lote in [s for s in sql.split(";") if s.strip()]:
-        # "IF @@ROWCOUNT = 0 INSERT …" es T-SQL válido pero sqlglot no modela el IF: se valida el INSERT.
-        lote = re.sub(r"^\s*IF\s+@@ROWCOUNT\s*=\s*0\s+", "", lote)
-        sqlglot.parse_one(lote, read="tsql")   # lanza si no entiende
+    assert not re.search(r"\bdbo\.|\bTOP\b|SCOPE_IDENTITY|SYSDATETIME|@@|\bN'", sql), f"queda T-SQL en: {sql[:90]}"
+    sqlglot.parse_one(sql, read="postgres")   # lanza si no entiende
 
 
 @pytest.mark.asyncio
-async def test_sql_de_los_repositorios_es_tsql_valido():
+async def test_sql_de_los_repositorios_es_postgresql_valido():
     db = DbGrabadora()
     u, t, p = UsuariosRepo(db), TurnosRepo(db), PlcVrRepo(db)
     await u.listar(rol="admin", estado=True, buscar="an", limite=10, pagina=2)
@@ -138,7 +138,7 @@ async def test_sql_de_los_repositorios_es_tsql_valido():
           "unidad": "m/min", "tag_plc": "x", "plc": "R1A-PLC", "tipo": "REAL", "factor": 1.0, "activo": 1}])
     assert len(db.sql) > 50
     for sql, _ in db.sql:
-        _parsea_tsql(sql)
+        _parsea_sql(sql)
 
 
 def test_hash_contrasena():

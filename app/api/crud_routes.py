@@ -358,7 +358,7 @@ async def vr_borrar(request: Request, id_: int, usuario: str = Depends(exigir_ap
 
 
 @router.delete("/plc-vr", tags=T_VR, summary="Purgar lecturas anteriores a una fecha",
-               description="Mantenimiento: SQL Server Express limita la base a 10 GB. "
+               description="Mantenimiento a mano (la retención automática está en PUT /historico/retencion). "
                            "`hasta` en ISO 8601; opcionalmente solo una `maquina`.")
 @con_bd
 async def vr_purgar(request: Request, hasta: str = Query(...), maquina: str = "",

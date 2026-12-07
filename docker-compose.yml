@@ -7,7 +7,7 @@
 services:
   psitop:
     build: .
-    image: psi-top-backend:1.6.0
+    image: psi-top-backend:1.7.0
     container_name: psi_top_backend
     restart: unless-stopped
     # Variables del servicio (PLC_API_KEY, PLC_CORS_ORIGINS, etc.)
@@ -31,7 +31,7 @@ services:
       - psitop_datos:/data
     networks:
       - default
-      - bd          # red del contenedor psi_top_db (ver abajo)
+      - bd          # red del contenedor de PostgreSQL, psi_top_pg (ver abajo)
     logging:
       driver: json-file
       options:
@@ -42,10 +42,9 @@ volumes:
   psitop_datos:
 
 networks:
-  # Red que creó el compose de la base de datos (db/docker-compose.yml). Al
-  # compartirla, el backend llega al motor por su nombre: host "psi_top_db",
-  # puerto 1433 (el interno), sin pasar por la IP del NAS: desde dentro de un
-  # contenedor la IP LAN del NAS con el puerto publicado 1435 NO responde.
+  # Red que crea el compose de la base de datos (db/docker-compose.yml, proyecto
+  # `psi_top_db`). Al compartirla, el backend llega a PostgreSQL por su nombre:
+  # host "psi_top_pg", puerto 5432. Hay que levantar ANTES la base de datos.
   # Comprobar el nombre con:  docker network ls | grep psi_top
   bd:
     external: true

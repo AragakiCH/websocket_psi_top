@@ -2,14 +2,14 @@
   "peticion": "GET /planta/estado/I1A",
   "status": 200,
   "respuesta": {
-    "timestamp": "2026-12-02T12:57:01-05:00",
+    "timestamp": "2026-12-07T14:53:32-05:00",
     "type": "planta",
     "nombre": "PSI TOPS",
     "turno_planta": {
-      "activo": 1,
+      "activo": 2,
       "flags": {
-        "T1": true,
-        "T2": false,
+        "T1": false,
+        "T2": true,
         "T3": false
       },
       "ambiguo": false,
@@ -29,20 +29,20 @@
       "plc_id": "172.16.50.12",
       "maquina_fuente": "",
       "estado": "EN MARCHA",
-      "estado_desde": "2026-12-02T12:56:48-05:00",
+      "estado_desde": "2026-12-07T14:53:19-05:00",
       "motivo": "",
-      "turno_activo": 1,
+      "turno_activo": 2,
       "turno": {
-        "activo": 1,
+        "activo": 2,
         "flags": {
-          "T1": true,
-          "T2": false,
+          "T1": false,
+          "T2": true,
           "T3": false
         },
         "ambiguo": false,
         "origen": "maquina",
-        "inicio": "2026-12-02T06:00:00",
-        "fin": "2026-12-02T14:00:00",
+        "inicio": "2026-12-07T14:00:00",
+        "fin": "2026-12-07T22:00:00",
         "horario": {
           "T1": {
             "inicio": "06:00",
@@ -92,20 +92,20 @@
           "calidad": "ok"
         },
         "produccion_turno": {
-          "valor": 3120,
-          "texto": "3 120 m",
+          "valor": 5208,
+          "texto": "5 208 m",
           "unidad": "m",
           "calidad": "ok"
         },
         "horas_marcha_turno": {
-          "valor": 4.33,
-          "texto": "4.33 h",
+          "valor": 7.25,
+          "texto": "7.25 h",
           "unidad": "h",
           "calidad": "ok"
         },
         "horas_detenida_turno": {
-          "valor": 0.42,
-          "texto": "0.42 h",
+          "valor": 0.75,
+          "texto": "0.75 h",
           "unidad": "h",
           "calidad": "ok"
         },
@@ -134,8 +134,8 @@
           "calidad": "ok"
         },
         "disponibilidad_turno": {
-          "valor": 91.2,
-          "texto": "91.2 %",
+          "valor": 90.6,
+          "texto": "90.6 %",
           "unidad": "%",
           "calidad": "ok"
         }
@@ -159,7 +159,7 @@
             "tag": "DB_DATA.ESTADO_MAQUINA",
             "tag_backend": "DB100.ESTADO_MAQUINA",
             "resuelto": "db_simbolico",
-            "antiguedad_s": 12.7
+            "antiguedad_s": 12.5
           },
           "nota": "polaridad 0/1 por confirmar en el PLC"
         },
@@ -180,7 +180,7 @@
             "tag": "\"Bloque de datos_1\".PV_VEL_HSC2",
             "tag_backend": "DB1.PV_VEL_HSC2",
             "resuelto": "db_simbolico",
-            "antiguedad_s": 12.7
+            "antiguedad_s": 12.5
           }
         },
         {
@@ -200,7 +200,7 @@
             "tag": "TAG_29",
             "tag_backend": "M.TAG_29",
             "resuelto": "sufijo",
-            "antiguedad_s": 12.7
+            "antiguedad_s": 12.5
           }
         },
         {
@@ -211,11 +211,11 @@
           "variable": "produccion_turno",
           "unidad": "m",
           "formato": "",
-          "valor": 3120,
-          "texto": "3 120 m",
+          "valor": 5208,
+          "texto": "5 208 m",
           "calidad": "ok",
           "motivo": "",
-          "turno": 1,
+          "turno": 2,
           "por_turno": {
             "T1": 3120,
             "T2": 5208,
@@ -259,7 +259,7 @@
             "tag": "TOT_HORAS.HOROMETRO_ON",
             "tag_backend": "DB107.HOROMETRO_ON",
             "resuelto": "db_simbolico",
-            "antiguedad_s": 12.7
+            "antiguedad_s": 12.5
           }
         }
       ],
@@ -287,7 +287,7 @@
                 "tag": "DB_DATA.ESTADO_MAQUINA",
                 "tag_backend": "DB100.ESTADO_MAQUINA",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               },
               "nota": "polaridad 0/1 por confirmar en el PLC"
             }
@@ -306,8 +306,8 @@
               "variable": "",
               "unidad": "",
               "formato": "",
-              "valor": "2026-12-02T12:56:48-05:00",
-              "texto": "12:56",
+              "valor": "2026-12-07T14:53:19-05:00",
+              "texto": "14:53",
               "calidad": "ok",
               "motivo": "",
               "calculo": "inicio_estado",
@@ -398,7 +398,7 @@
                 "tag": "\"Bloque de datos_1\".PV_VEL_HSC2",
                 "tag_backend": "DB1.PV_VEL_HSC2",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -420,8 +420,8 @@
                 "promedio": 12.4,
                 "minimo": 12.4,
                 "maximo": 12.4,
-                "desde": "2026-12-02T12:56:48-05:00",
-                "turno": 1
+                "desde": "2026-12-07T14:53:19-05:00",
+                "turno": 2
               },
               "nota": "promedio en memoria desde el inicio del turno o del servicio"
             }
@@ -449,7 +449,7 @@
                 "tag": "TAG_29",
                 "tag_backend": "M.TAG_29",
                 "resuelto": "sufijo",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -491,7 +491,7 @@
                 "tag": "\"Bloque de datos_1\".PV_CONTADOR2",
                 "tag_backend": "DB1.PV_CONTADOR2",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             }
           ]
@@ -509,11 +509,11 @@
               "variable": "produccion_turno",
               "unidad": "m",
               "formato": "",
-              "valor": 3120,
-              "texto": "3 120 m",
+              "valor": 5208,
+              "texto": "5 208 m",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 3120,
                 "T2": 5208,
@@ -548,11 +548,11 @@
               "variable": "horas_marcha_turno",
               "unidad": "h",
               "formato": "",
-              "valor": 4.33,
-              "texto": "4.33 h",
+              "valor": 7.25,
+              "texto": "7.25 h",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 4.33,
                 "T2": 7.25,
@@ -587,11 +587,11 @@
               "variable": "horas_detenida_turno",
               "unidad": "h",
               "formato": "",
-              "valor": 0.42,
-              "texto": "0.42 h",
+              "valor": 0.75,
+              "texto": "0.75 h",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 0.42,
                 "T2": 0.75,
@@ -642,7 +642,7 @@
                 "tag": "TOT_HORAS.HOROMETRO_ON",
                 "tag_backend": "DB107.HOROMETRO_ON",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             }
           ]
@@ -670,7 +670,7 @@
                 "tag": "DB_DATA.ESTADO_MAQUINA",
                 "tag_backend": "DB100.ESTADO_MAQUINA",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               },
               "nota": "polaridad 0/1 por confirmar en el PLC"
             }
@@ -698,7 +698,7 @@
                 "tag": "\"Bloque de datos_1\".PV_VEL_HSC2",
                 "tag_backend": "DB1.PV_VEL_HSC2",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -718,7 +718,7 @@
                 "tag": "TAG_29",
                 "tag_backend": "M.TAG_29",
                 "resuelto": "sufijo",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -765,7 +765,7 @@
                 "tag": "DB_DATA.TURNO1_INI",
                 "tag_backend": "DB100.TURNO1_INI",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -785,7 +785,7 @@
                 "tag": "DB_DATA.TURNO1_FIN",
                 "tag_backend": "DB100.TURNO1_FIN",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -796,8 +796,8 @@
               "variable": "turno1_activo",
               "unidad": "",
               "formato": "",
-              "valor": true,
-              "texto": "Sí",
+              "valor": false,
+              "texto": "No",
               "calidad": "ok",
               "motivo": "",
               "fuente": {
@@ -805,7 +805,7 @@
                 "tag": "DB_DATA.TURNO1_ACT",
                 "tag_backend": "DB100.TURNO1_ACT",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -825,7 +825,7 @@
                 "tag": "\"Bloque de datos_2\".TRABAJO_1",
                 "tag_backend": "DB11.TRABAJO_1",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -845,7 +845,7 @@
                 "tag": "\"Bloque de datos_2\".PAUSA_1",
                 "tag_backend": "DB11.PAUSA_1",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -865,7 +865,7 @@
                 "tag": "\"Bloque de datos_2\".PRODUCCION_TURNO1",
                 "tag_backend": "DB11.PRODUCCION_TURNO1",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -885,7 +885,7 @@
                 "tag": "DB_DATA.TURNO2_INI",
                 "tag_backend": "DB100.TURNO2_INI",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -905,7 +905,7 @@
                 "tag": "DB_DATA.TURNO2_FIN",
                 "tag_backend": "DB100.TURNO2_FIN",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -916,8 +916,8 @@
               "variable": "turno2_activo",
               "unidad": "",
               "formato": "",
-              "valor": false,
-              "texto": "No",
+              "valor": true,
+              "texto": "Sí",
               "calidad": "ok",
               "motivo": "",
               "fuente": {
@@ -925,7 +925,7 @@
                 "tag": "DB_DATA.TURNO2_ACT",
                 "tag_backend": "DB100.TURNO2_ACT",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -945,7 +945,7 @@
                 "tag": "\"Bloque de datos_2\".TRABAJO_2",
                 "tag_backend": "DB11.TRABAJO_2",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -965,7 +965,7 @@
                 "tag": "\"Bloque de datos_2\".PAUSA_2",
                 "tag_backend": "DB11.PAUSA_2",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -985,7 +985,7 @@
                 "tag": "\"Bloque de datos_2\".PRODUCCION_TURNO2",
                 "tag_backend": "DB11.PRODUCCION_TURNO2",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -1005,7 +1005,7 @@
                 "tag": "DB_DATA.TURNO3_INI",
                 "tag_backend": "DB100.TURNO3_INI",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -1025,7 +1025,7 @@
                 "tag": "DB_DATA.TURNO3_FIN",
                 "tag_backend": "DB100.TURNO3_FIN",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -1045,7 +1045,7 @@
                 "tag": "DB_DATA.TURNO3_ACT",
                 "tag_backend": "DB100.TURNO3_ACT",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -1065,7 +1065,7 @@
                 "tag": "\"Bloque de datos_2\".TRABAJO_3",
                 "tag_backend": "DB11.TRABAJO_3",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -1085,7 +1085,7 @@
                 "tag": "\"Bloque de datos_2\".PAUSA_3",
                 "tag_backend": "DB11.PAUSA_3",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -1105,7 +1105,7 @@
                 "tag": "\"Bloque de datos_2\".PRODUCCION_TURNO3",
                 "tag_backend": "DB11.PRODUCCION_TURNO3",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -1125,7 +1125,7 @@
                 "tag": "\"Bloque de datos_2\".TRABAJO_TOTAL",
                 "tag_backend": "DB11.TRABAJO_TOTAL",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -1145,7 +1145,7 @@
                 "tag": "\"Bloque de datos_2\".PAUSA_TOTAL",
                 "tag_backend": "DB11.PAUSA_TOTAL",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             },
             {
@@ -1165,7 +1165,7 @@
                 "tag": "\"Bloque de datos_2\".PRODUCCION_TOTAL",
                 "tag_backend": "DB11.PRODUCCION_TOTAL",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             }
           ]
@@ -1184,17 +1184,17 @@
               "unidad": "h",
               "formato": "",
               "valor": {
-                "en_marcha": 34.45,
-                "detenida": 1.5
+                "en_marcha": 58.64,
+                "detenida": 2.75
               },
-              "texto": "34.45 h / 1.5 h",
+              "texto": "58.64 h / 2.75 h",
               "calidad": "ok",
               "motivo": "",
               "calculo": "totales_mes",
               "ref": "",
               "detalle": {
                 "desde": "2026-12-01T00:00:00",
-                "hasta": "2026-12-02T12:57:00"
+                "hasta": "2026-12-07T14:53:31"
               }
             },
             {
@@ -1205,15 +1205,15 @@
               "variable": "",
               "unidad": "m",
               "formato": "",
-              "valor": 24732.0,
-              "texto": "24 732 m",
+              "valor": 42096.0,
+              "texto": "42 096 m",
               "calidad": "ok",
               "motivo": "",
               "calculo": "totales_mes",
               "ref": "",
               "detalle": {
                 "desde": "2026-12-01T00:00:00",
-                "hasta": "2026-12-02T12:57:00"
+                "hasta": "2026-12-07T14:53:31"
               }
             }
           ]
@@ -1231,11 +1231,11 @@
               "variable": "disponibilidad_turno",
               "unidad": "%",
               "formato": "porcentaje",
-              "valor": 91.2,
-              "texto": "91.2 %",
+              "valor": 90.6,
+              "texto": "90.6 %",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 91.2,
                 "T2": 90.6,
@@ -1287,7 +1287,7 @@
                 "tag": "DB_DATA.ESTADO_MAQUINA",
                 "tag_backend": "DB100.ESTADO_MAQUINA",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               },
               "nota": "polaridad 0/1 por confirmar en el PLC"
             }
@@ -1315,7 +1315,7 @@
                 "tag": "\"Bloque de datos_1\".PV_VEL_HSC2",
                 "tag_backend": "DB1.PV_VEL_HSC2",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             }
           ]
@@ -1342,7 +1342,7 @@
                 "tag": "TAG_29",
                 "tag_backend": "M.TAG_29",
                 "resuelto": "sufijo",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             }
           ]
@@ -1369,7 +1369,7 @@
                 "tag": "\"Bloque de datos_1\".PV_CONTADOR2",
                 "tag_backend": "DB1.PV_CONTADOR2",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             }
           ]
@@ -1387,11 +1387,11 @@
               "variable": "horas_marcha_turno",
               "unidad": "h",
               "formato": "",
-              "valor": 4.33,
-              "texto": "4.33 h",
+              "valor": 7.25,
+              "texto": "7.25 h",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 4.33,
                 "T2": 7.25,
@@ -1433,11 +1433,11 @@
               "variable": "horas_detenida_turno",
               "unidad": "h",
               "formato": "",
-              "valor": 0.42,
-              "texto": "0.42 h",
+              "valor": 0.75,
+              "texto": "0.75 h",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 0.42,
                 "T2": 0.75,
@@ -1479,11 +1479,11 @@
               "variable": "produccion_turno",
               "unidad": "m",
               "formato": "",
-              "valor": 3120,
-              "texto": "3 120 m",
+              "valor": 5208,
+              "texto": "5 208 m",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 3120,
                 "T2": 5208,
@@ -1534,7 +1534,7 @@
                 "tag": "TOT_HORAS.HOROMETRO_ON",
                 "tag_backend": "DB107.HOROMETRO_ON",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.5
               }
             }
           ]

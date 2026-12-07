@@ -1,9 +1,9 @@
 {
-  "peticion": "GET /historico/serie?maquina=I1A&variable=estado_maquina&desde=2026-12-01T00:00:00&hasta=2026-12-01T10:00:00&agregacion=cambios&hueco_s=180",
+  "peticion": "GET /historico/serie?maquina=I1A&variable=estado_maquina&desde=2026-12-06T00:00:00&hasta=2026-12-06T10:00:00&agregacion=cambios&hueco_s=180",
   "status": 200,
   "respuesta": {
-    "desde": "2026-12-01T00:00:00",
-    "hasta": "2026-12-01T10:00:00",
+    "desde": "2026-12-06T00:00:00",
+    "hasta": "2026-12-06T10:00:00",
     "agregacion": "cambios",
     "intervalo_s": null,
     "series": [
@@ -15,30 +15,30 @@
         "total": 571,
         "puntos": [
           {
-            "t": "2026-12-01T00:00:00",
+            "t": "2026-12-06T00:00:00",
             "valor": 1.0,
             "inicial": true,
-            "vigente_desde": "2026-11-30T23:59:00"
+            "vigente_desde": "2026-12-05T23:59:00"
           },
           {
-            "t": "2026-12-01T02:00:00",
+            "t": "2026-12-06T02:00:00",
             "valor": null,
             "sin_datos": true
           },
           {
-            "t": "2026-12-01T02:30:00",
+            "t": "2026-12-06T02:30:00",
             "valor": 1.0
           },
           {
-            "t": "2026-12-01T09:00:00",
+            "t": "2026-12-06T09:00:00",
             "valor": 0.0
           },
           {
-            "t": "2026-12-01T09:20:00",
+            "t": "2026-12-06T09:20:00",
             "valor": 1.0
           }
         ],
-        "ultima_lectura": "2026-12-01T10:00:00",
+        "ultima_lectura": "2026-12-06T10:00:00",
         "truncado": false,
         "motivo": null
       }

@@ -1,72 +1,61 @@
 # =====================================================================
-#  PSI Top · base de datos SQL Server 2022 para QNAP Container Station
+#  PSI Top · base de datos PostgreSQL 16
 #
-#  ANTES DE CREAR LA APLICACIÓN cambia la contraseña de `sa` de abajo
-#  (x-passwords). Reglas de SQL Server: mínimo 8 caracteres con
-#  mayúsculas, minúsculas, números y símbolos; si no, el motor NO arranca
-#  y el log dice "The password does not meet SQL Server password policy".
+#  ANTES DE ARRANCAR crea junto a este fichero un `.env` con la contraseña
+#  (copia `.env.example`):
+#        PSI_TOP_PG_PASSWORD=una-contraseña-larga
+#  Solo se aplica la PRIMERA vez (cuando el volumen está vacío).
 #
-#  Los scripts (init.sh, 01_schema.sql) están en el NAS en:
-#      /share/Public/Images-containers/psi_top_db
-#  En QNAP /share/Public es un enlace a /share/CACHEDEV1_DATA/Public; el
-#  volumen usa la ruta REAL (CACHEDEV1_DATA) porque es la que Docker
-#  monta sin ambigüedad. Comprobar por SSH:  readlink -f /share/Public
+#  Arrancar:   docker compose up -d
+#  Estado:     docker compose ps        (debe decir «healthy»)
+#  Consola:    docker exec -it psi_top_pg psql -U psi_top -d psi_top
 #
-#  Servicios:
-#    psi_top_db       el motor, puerto 1435 del NAS -> 1433 del contenedor
-#    psi_top_db_init  corre UNA vez: espera al motor, crea la base psi_top
-#                     y sus tablas. Sale.
-#                     Si se vuelve a arrancar la aplicación no rompe nada:
-#                     los scripts son idempotentes.
+#  Las TABLAS no se crean aquí: las crea el backend la primera vez que
+#  conecta (app/db/esquema.sql). No hay contenedor de inicialización.
+#
+#  El backend llega por la red de Docker de este compose: host `psi_top_pg`,
+#  puerto 5432. El proyecto se llama `psi_top_db` para que esa red siga
+#  siendo `psi_top_db_default`, la que ya usa el compose del backend.
+#
+#  Viniendo de SQL Server: mientras se migra, el contenedor antiguo
+#  (`psi_top_db`) sigue vivo en esta misma red como «huérfano» de este
+#  compose. Cuando la migración esté comprobada se quita con
+#        docker compose up -d --remove-orphans
+#  Ver docs/POSTGRES.md.
 # =====================================================================
-
-x-passwords: &passwords
-  MSSQL_SA_PASSWORD: "CambiaEsta_SA_2026!"     # <-- contraseña de `sa` (única cuenta por ahora)
+name: psi_top_db
 
 services:
-  psi_top_db:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: psi_top_db
-    hostname: psi_top_db
+  psi_top_pg:
+    image: postgres:16
+    container_name: psi_top_pg
+    hostname: psi_top_pg
     restart: unless-stopped
     environment:
-      <<: *passwords
-      ACCEPT_EULA: "Y"
-      MSSQL_PID: "Express"                  # gratuito; límite 10 GB por base. Cambia a "Developer" solo en pruebas.
-      MSSQL_COLLATION: "Modern_Spanish_CI_AS"
-      MSSQL_MEMORY_LIMIT_MB: "2048"         # tope de RAM del motor (el NAS lo agradece)
-      TZ: "America/Lima"
+      POSTGRES_DB: psi_top
+      POSTGRES_USER: psi_top
+      POSTGRES_PASSWORD: ${PSI_TOP_PG_PASSWORD:?Falta PSI_TOP_PG_PASSWORD - crea el fichero .env junto a este compose}
+      TZ: America/Lima          # hora local de planta: las fechas se guardan sin zona
+      PGTZ: America/Lima
     ports:
-      - "1435:1433"                         # 1433 lo usa Servidor_PSI_SQL y 1434 hmi_sql
+      # PUERTO_DEL_SERVIDOR:5432. Solo hace falta para entrar desde fuera (DBeaver, pgAdmin);
+      # el backend va por la red de Docker. Si el 5432 del servidor está ocupado, cambia el de la izquierda.
+      - "5432:5432"
     volumes:
-      - psi_top_data:/var/opt/mssql         # datos, logs y backups del motor (persisten)
+      - psi_top_pgdata:/var/lib/postgresql/data      # los datos (persisten aunque se borre el contenedor)
+    shm_size: 256mb
     healthcheck:
-      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' -b || exit 1"]
-      interval: 15s
-      timeout: 10s
-      retries: 20
-      start_period: 60s
-
-  psi_top_db_init:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: psi_top_db_init
-    depends_on:
-      psi_top_db:
-        condition: service_healthy
-    restart: "no"
-    # Como root: la imagen corre por defecto como `mssql` (uid 10001), que no
-    # puede leer ficheros subidos al NAS por un usuario normal ("Permission
-    # denied" al abrir /init/init.sh). Este contenedor solo lanza sqlcmd
-    # contra psi_top_db; no toca los datos del motor.
-    user: "0:0"
-    environment:
-      <<: *passwords
-      DB_HOST: psi_top_db
-    volumes:
-      # Carpeta del NAS con init.sh y 01_schema.sql (ver cabecera).
-      - /share/CACHEDEV1_DATA/Public/Images-containers/psi_top_db:/init:ro
-    entrypoint: ["/bin/bash", "/init/init.sh"]
+      test: ["CMD-SHELL", "pg_isready -U psi_top -d psi_top"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
-  psi_top_data:
-    name: psi_top_data
+  psi_top_pgdata:
+    name: psi_top_pgdata

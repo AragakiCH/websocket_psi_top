@@ -137,7 +137,7 @@ app/
     plc_discovery.py        Escaneo de subred + validación OPC UA, endpoints fijos
     endpoint.py             EndpointPlc (lo que se persiste) y utilidades de host/puerto/id
     auditoria.py            Registro JSONL de quién hizo qué (hilo aparte, rotación)
-  db/                       ← SQL Server (pymssql, sin ODBC)
+  db/                       ← PostgreSQL (psycopg2) + migrador desde SQL Server
     conexion.py             ConexionDb: config cifrada, pool, supervisor con reconexión automática
     repositorios.py         UsuariosRepo, TurnosRepo, PlcVrRepo (+VR_maquina), MaquinasRepo, SQL parametrizado
   export/
@@ -186,7 +186,7 @@ Todo por variables de entorno o `.env` con prefijo `PLC_`
 | `PLC_ENIP_POLL_INTERVAL_MS` | `500` | Lectura EtherNet/IP en modo explícito (en implícito manda el `rpi_ms` de cada dispositivo) |
 | `PLC_HEALTHCHECK_INTERVAL` | `5.0` | Watchdog + reconciliación (s) |
 | `PLC_AUTOSTART_PLCS` | `false` | Conectar también `PLC_STATIC_ENDPOINTS` / escanear al arrancar |
-| `PLC_DB_HOST` … `PLC_DB_PASSWORD` | *(vacío)* | Conexión inicial a SQL Server si aún no se configuró por `POST /db/conexion` |
+| `PLC_DB_HOST` … `PLC_DB_PASSWORD` | *(vacío)* | Conexión inicial a PostgreSQL si aún no se configuró por `POST /db/conexion` |
 | `PLC_EXPORT_DIR` | `<datos>/exportaciones` | Dónde se dejan los .xlsx (en el NAS, un share) |
 | `PLC_CORS_ORIGINS` | `*` | Orígenes web permitidos: `*` (cualquiera, responde con el origen concreto, así valen también peticiones con credenciales), lista separada por comas o JSON |
 | `PLC_PLANTA_INICIAL` | `app/config/planta_psi_tops.json` | Modelo de planta que se carga si aún no existe `datos/planta.json` (vacío = sin planta) |
@@ -232,8 +232,9 @@ en [`docs/API.md`](docs/API.md).
 | [`docs/ESCRITURA.md`](docs/ESCRITURA.md) | Lista blanca, conversión de tipos, vuelta atrás, auditoría |
 | [`docs/EXTENDER.md`](docs/EXTENDER.md) | Cómo añadir un driver (Modbus…), un observador (historizador) o tu propio sistema de usuarios |
 | [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md) | Servicio de Windows / systemd, carpeta de datos, copias de seguridad, problemas frecuentes |
-| [`docs/API_DB.md`](docs/API_DB.md) | Conexión con SQL Server (vive en el backend) y CRUD de Usuarios, Turnos, Plc_VR, VR_maquina |
+| [`docs/API_DB.md`](docs/API_DB.md) | Conexión con la base de datos (vive en el backend) y CRUD de Usuarios, Turnos, Plc_VR, VR_maquina |
 | [`docs/HISTORICO.md`](docs/HISTORICO.md) | Historizador PLC → BD (manual y automático del modelo de planta), retención, series y resumen del histórico, grabaciones y Excel, intervalo de muestreo por variable, `plc_id` = IP |
 | [`docs/ejemplos/`](docs/ejemplos/) | Una respuesta real (JSON completo) de cada endpoint de la v1.6.0, para conectar la app |
 | [`docs/PLANTA.md`](docs/PLANTA.md) | Modelo de planta: importar el Excel de equivalencias, PLC lógicos, estado EN MARCHA / DETENIDA / SIN COMUNICACIÓN / SIN ORIGEN, turnos, `GET /planta/estado`, catálogo en BD |
-| [`db/README.md`](db/README.md) | Base de datos SQL Server 2022 en el NAS (Container Station): esquema, despliegue, conexión, copias |
+| [`docs/POSTGRES.md`](docs/POSTGRES.md) | Base de datos PostgreSQL 16: instalación, **migración desde SQL Server**, qué cambia, copias de seguridad |
+| [`db/README.md`](db/README.md) | El compose de PostgreSQL y el esquema |

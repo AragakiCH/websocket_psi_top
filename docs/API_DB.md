@@ -6,7 +6,7 @@ error son `{"detail": "…"}`:
 
 | Código | Significado |
 |---|---|
-| 400 | Datos inválidos, o SQL Server rechazó la sentencia (el texto trae el mensaje del servidor) |
+| 400 | Datos inválidos, o PostgreSQL rechazó la sentencia (el texto trae el mensaje del servidor) |
 | 401 | Falta la clave de API |
 | 404 | No existe ese id |
 | 409 | Conflicto: correo repetido, o borrar un registro con dependientes (claves foráneas) |
@@ -36,30 +36,26 @@ reconecta sola con backoff (2 → 4 → … → 30 s) sin volver a pedir nada.
 ### `GET /db/conexion`
 ```json
 {"configurada": true, "estado": "conectada",
- "conexion": {"host": "192.168.1.50", "port": 1435, "database": "psi_top", "usuario": "sa",
+ "conexion": {"host": "psi_top_pg", "port": 5432, "database": "psi_top", "usuario": "psi_top",
               "password": "********", "login_timeout": 10, "query_timeout": 30, "pool_size": 4},
- "version_servidor": "Microsoft SQL Server 2022 (RTM-CU16) …", "conectada_desde": "…",
+ "version_servidor": "PostgreSQL 16.4 (Debian 16.4-1.pgdg120+1)", "conectada_desde": "…",
  "ultimo_error": "", "reconexiones": 0, "pool": {"libres": 1, "en_uso": 0}}
 ```
 `estado`: `sin_configurar` · `desconectada` · `conectada` · `reconectando` · `error`.
 
 ### `POST /db/conexion` — guardar y conectar
 ```json
-{"host": "192.168.1.50", "port": 1435, "database": "psi_top", "usuario": "sa", "password": "…"}
+{"host": "psi_top_pg", "port": 5432, "database": "psi_top", "usuario": "psi_top", "password": "…"}
 ```
 Opcionales: `login_timeout` (10 s), `query_timeout` (30 s), `pool_size` (4).
 Responde el mismo objeto que el GET. Si guarda pero no logra conectar →
 502 con el motivo (la configuración queda y el supervisor sigue intentando).
 Para **cambiar** la conexión, vuelve a llamar con los datos nuevos.
 
-**Desde el backend en el NAS** usa `"host": "psi_top_db", "port": 1433`:
-el `docker-compose.yml` del backend se une a la red del contenedor de la
-base (`psi_top_db_default`) y lo resuelve por nombre. La IP LAN del NAS con
-el puerto publicado (`192.168.x.x:1435`) **no funciona desde dentro de un
-contenedor** (Docker en QNAP no enruta el tráfico del contenedor hacia los
-puertos publicados del propio host: da *Connection timed out*); esa
-combinación es para clientes externos como Management Studio o un backend
-que corra fuera del NAS.
+**Desde el contenedor del backend** el host es `psi_top_pg` (comparten la red
+de Docker `psi_top_db_default`); desde fuera, la IP del servidor y el puerto
+`5432`. Al conectar, el backend crea las tablas que falten. La base es
+PostgreSQL desde la v1.7.0: ver [`POSTGRES.md`](POSTGRES.md).
 
 ### `POST /db/conexion/probar` — probar sin guardar
 Mismo cuerpo. Devuelve versión, base, usuario, hora del servidor y las
@@ -134,7 +130,7 @@ Columnas: `id, id_usuario, id_turnos, maquina, variable, valor, unidad, fecha_ho
 | POST | `/plc-vr/lote` | `{"lecturas": [ …hasta 5000… ]}` en una transacción → `{"insertadas": n}` |
 | PUT | `/plc-vr/{id}` | cualquiera de las columnas |
 | DELETE | `/plc-vr/{id}` | borra también sus VR_maquina (cascada) |
-| DELETE | `/plc-vr?hasta=ISO&maquina=` | **purga** de lecturas antiguas (Express: 10 GB por base) |
+| DELETE | `/plc-vr?hasta=ISO&maquina=` | **purga** a mano de lecturas antiguas (la automática: `PUT /historico/retencion`) |
 
 Ejemplo de consulta típica para una tendencia:
 ```

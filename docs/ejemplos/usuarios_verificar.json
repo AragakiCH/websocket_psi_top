@@ -7,11 +7,11 @@
     "correo": "ana.torres@psi-tops.example",
     "rol": "supervisor",
     "fecha_creacion": "2026-11-20T09:15:00",
-    "ultimo_acceso": "2026-12-02T12:56:42",
+    "ultimo_acceso": "2026-12-07T14:53:15",
     "estado": true,
-    "token": "gAAAAABrEFvt_U0TVTlMFf-DiymtoQS-PXQ__-PtZegd…",
+    "token": "gAAAAABrFw68IJtramnxp7Kw7xlfvLrpE2IDzzlLgTE5…",
     "token_tipo": "Bearer",
-    "expira": "2026-12-03T00:57:01",
+    "expira": "2026-12-08T02:53:32",
     "expira_en_s": 43200
   }
 }

@@ -231,11 +231,10 @@ async def test_manual_y_automatico_conviven_sin_repetir(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_escritura_real_en_bd_sin_vr_maquina(tmp_path, monkeypatch):
-    """Las filas automáticas llegan a Plc_VR por el mismo INSERT de siempre (ejecutado en DuckDB)."""
-    pytest.importorskip("duckdb")
+    """Las filas automáticas llegan a Plc_VR por el mismo INSERT de siempre (ejecutado en PostgreSQL)."""
     from app.db.repositorios import PlcVrRepo
-    from tests.bd_duck import BdDuck
-    bd = BdDuck()
+    from tests.bd_pg import BdPg
+    bd = BdPg()
     reloj = Reloj()
     monkeypatch.setattr(mod_historizador, "time", reloj)
     manager = ManagerFalso()
@@ -246,13 +245,13 @@ async def test_escritura_real_en_bd_sin_vr_maquina(tmp_path, monkeypatch):
     manager.emitir(_msg("DB1.PV_VEL_HSC2", 12.5))
     _tic(h, reloj, 30)
     await h._volcar()
-    assert bd.contar() == 4 and bd.contar("VR_maquina") == 0
-    assert bd.filas("SELECT maquina, variable, valor, unidad, id_usuario FROM dbo.Plc_VR ORDER BY id")[1] == (
+    assert bd.contar() == 4 and bd.contar("vr_maquina") == 0
+    assert bd.filas("SELECT maquina, variable, valor, unidad, id_usuario FROM plc_vr ORDER BY id")[1] == (
         "I1A", "vel_salida", 12.5, "m/min", None)
     h.configurar_automatico(vr_maquina=True)
     _tic(h, reloj, 40)
     await h._volcar()
-    assert bd.contar() == 5 and bd.filas("SELECT tag_plc, registro FROM dbo.VR_maquina") == [("DB1.PV_VEL_HSC2", PLC)]
+    assert bd.contar() == 5 and bd.filas("SELECT tag_plc, registro FROM vr_maquina") == [("DB1.PV_VEL_HSC2", PLC)]
 
 
 # ====================================================================== #
@@ -260,10 +259,9 @@ async def test_escritura_real_en_bd_sin_vr_maquina(tmp_path, monkeypatch):
 # ====================================================================== #
 @pytest.mark.asyncio
 async def test_retencion_por_edad_y_por_tamano(tmp_path):
-    pytest.importorskip("duckdb")
     from app.db.repositorios import PlcVrRepo
-    from tests.bd_duck import BdDuck
-    bd = BdDuck()
+    from tests.bd_pg import BdPg
+    bd = BdPg()
     ahora = datetime.now().replace(microsecond=0)
     # 40 000 lecturas, una cada 30 s, hasta ahora (≈ 13,9 días).
     bd.cargar([("I1A", "vel_salida", float(i), ahora - timedelta(seconds=30 * (39_999 - i))) for i in range(40_000)])
@@ -271,32 +269,45 @@ async def test_retencion_por_edad_y_por_tamano(tmp_path):
     assert h.estado()["retencion"]["dias"] == 0 and h.estado()["retencion"]["tamano_max_mb"] == 7000
     assert h.estado()["almacenamiento"]["filas"] is None and h.estado()["almacenamiento"]["motivo"]
 
-    # Sin nada que purgar: solo informa.
+    # Sin nada que purgar: solo informa (y mide lo que ocupa una fila).
     r = await h.mantener()
-    assert r["borradas_por_edad"] == 0 and r["borradas_por_tamano"] == 0
+    assert r["borradas_por_edad"] == 0 and r["borradas_por_tamano"] == 0 and r["filas_max"] > 20_000_000      # en 7000 MB caben decenas de millones
     alm = h.estado()["almacenamiento"]
-    assert alm["filas"] == 40_000 and alm["mb"] == 6.5 and alm["limite_mb"] == 10240 and alm["bytes_por_fila"] == 170
-    assert alm["pct_limite"] == 0.1 and alm["primera"] and alm["ultima"] and alm["actualizado"]
+    assert alm["filas"] == 40_000 and 2 < alm["mb"] < 12 and alm["bd_mb"] > alm["mb"]
+    assert alm["limite_mb"] is None and alm["pct_limite"] is None and alm["edicion"].startswith("PostgreSQL")
+    assert 60 < alm["bytes_por_fila"] < 300 and alm["primera"] and alm["ultima"] and alm["actualizado"]
+    por_fila = h.estado()["retencion"]["bytes_por_fila"]
+    assert por_fila == pytest.approx(alm["bytes"] / 40_000, rel=0.01)
 
     # Por edad: fuera lo anterior a 7 días (7 × 2880 lecturas se quedan).
     h.configurar_retencion(dias=7)
     r = await h.mantener()
     quedan = bd.contar()
     assert quedan in (7 * 2880, 7 * 2880 - 1) and r["borradas_por_edad"] == 40_000 - quedan   # ±1: la del límite exacto
-    assert bd.filas("SELECT MIN(fecha_hora) FROM dbo.Plc_VR")[0][0] >= ahora - timedelta(days=7)
+    assert bd.filas("SELECT MIN(fecha_hora) FROM plc_vr")[0][0] >= ahora - timedelta(days=7)
     assert h.estado()["retencion"]["ultima_purga"]["borradas_por_edad"] == r["borradas_por_edad"]
+    # En PostgreSQL el fichero NO encoge al borrar: ocupa lo mismo con la mitad de filas…
+    assert r["almacenamiento"]["bytes"] >= alm["bytes"] and r["almacenamiento"]["filas"] == quedan
+    # …pero lo que ocupa una fila «sin huecos» sigue siendo lo que se midió con la tabla llena.
+    assert h.estado()["retencion"]["bytes_por_fila"] == por_fila
 
-    # Por tamaño: 20 160 filas ocupan 3,3 MB; con tope de 2 MB se baja al 90 % (1,8 MB) borrando lo más antiguo.
-    h.configurar_retencion(dias=0, tamano_max_mb=2)
+    # Por tamaño: con tope de 1 MB caben `filas_max` lecturas; se baja al 90 % borrando lo más antiguo.
+    h.configurar_retencion(dias=0, tamano_max_mb=1)
     r = await h.mantener()
-    assert r["borradas_por_tamano"] == int(quedan * (1 - 1.8 / 3.3)) and r["borradas_por_edad"] == 0
-    assert bd.contar() == quedan - r["borradas_por_tamano"] and r["almacenamiento"]["mb"] <= 1.8
-    assert bd.filas("SELECT MAX(valor) FROM dbo.Plc_VR")[0][0] == 39_999.0          # las recientes no se tocan
-    assert (await h.mantener())["borradas_por_tamano"] == 0                         # ya está por debajo: no sigue purgando
+    filas_max = int(1_048_576 / por_fila)
+    assert r["filas_max"] == filas_max and 4000 < filas_max < quedan
+    assert r["borradas_por_tamano"] == quedan - int(0.9 * filas_max) and r["borradas_por_edad"] == 0
+    assert bd.contar() == int(0.9 * filas_max)
+    assert bd.filas("SELECT MAX(valor) FROM plc_vr")[0][0] == 39_999.0              # las recientes no se tocan
+    # El fichero sigue igual de grande, y aun así NO sigue purgando en cada revisión (cuenta filas, no megas).
+    for _ in range(3):
+        r = await h.mantener()
+        assert r["borradas_por_tamano"] == 0 and r["almacenamiento"]["mb"] > 1
+    assert bd.contar() == int(0.9 * filas_max)
     with pytest.raises(ValueError):
         h.configurar_retencion(dias=-1)
     otro = Historizador(tmp_path, ManagerFalso(), PlcVrRepo(bd), TurnosFalso(), UsuariosFalso())
-    assert otro.retencion == {"dias": 0, "tamano_max_mb": 2, "cada_min": 60}
+    assert otro.retencion == {"dias": 0, "tamano_max_mb": 1, "cada_min": 60} and otro._bytes_por_fila == por_fila
 
 
 def test_api_automatico_retencion_y_planta_historizar(cliente):
@@ -551,20 +562,19 @@ def test_openapi_incluye_lo_nuevo(cliente):
 def test_e2e_plc_simulado_se_historiza_solo_y_se_consulta(cliente):
     """
     Nadie configura tags ni pulsa «iniciar»: se da de alta el PLC de I1A
-    (simulado), hay base de datos (DuckDB haciendo de SQL Server) y las
+    (simulado), hay base de datos (un PostgreSQL de verdad) y las
     variables del modelo empiezan a guardarse con su cadencia. Luego se para
     la máquina y las consultas del histórico lo cuentan.
     """
     pytest.importorskip("snap7")
-    pytest.importorskip("duckdb")
-    from tests.bd_duck import BdDuck
+    from tests.bd_pg import BdPg
     from tests.conftest import esperar
     from tests.plc_simulado import FICHERO, PlcI1A
     if not FICHERO.exists():
         pytest.skip("sin los ficheros de ejemplo del I1A")
 
     estado = cliente.app.state
-    bd = BdDuck()
+    bd = BdPg()
     estado.repos.plc_vr.db = bd                    # el historizador escribe aquí…
     estado.repos.historico.db = bd                 # …y las consultas leen de aquí
     h = estado.historizador
@@ -591,7 +601,7 @@ def test_e2e_plc_simulado_se_historiza_solo_y_se_consulta(cliente):
             assert esperar(lambda: bd.contar(donde="variable = 'vel_salida'") >= 3, 12), h.estado()["automatico"]
             auto = cliente.get("/historico").json()["automatico"]
             assert auto["grabando"] and auto["por_clase"] == {"estado": 10, "turno": 24, "velocidad": 15, "contador": 103}
-            assert set(m for (m,) in bd.filas("SELECT DISTINCT maquina FROM dbo.Plc_VR")) == {"I1A"}
+            assert set(m for (m,) in bd.filas("SELECT DISTINCT maquina FROM plc_vr")) == {"I1A"}
             # El contador avanza y la máquina se para.
             plc.poner("PRODUCCION_TURNO2", 1036)
             time_ = __import__("time")
@@ -605,11 +615,11 @@ def test_e2e_plc_simulado_se_historiza_solo_y_se_consulta(cliente):
             cliente.delete("/plcs/172.16.50.12")
 
     # Qué hay en la base: una serie por variable, bajo I1A, sin usuario ni turno, y ninguna fila repetida.
-    assert bd.contar("VR_maquina") == 0 and bd.contar(donde="id_usuario IS NOT NULL") == 0
-    assert bd.filas("SELECT COUNT(*) FROM (SELECT maquina, variable, fecha_hora FROM dbo.Plc_VR "
-                    "GROUP BY ALL HAVING COUNT(*) > 1)")[0][0] == 0
-    assert [v for (v,) in bd.filas("SELECT valor FROM dbo.Plc_VR WHERE variable = 'estado_maquina' ORDER BY id")] == [1.0, 0.0]
-    assert [v for (v,) in bd.filas("SELECT valor FROM dbo.Plc_VR WHERE variable = 'produccion_t2' ORDER BY id")] == [1000.0, 1036.0]
+    assert bd.contar("vr_maquina") == 0 and bd.contar(donde="id_usuario IS NOT NULL") == 0
+    assert bd.filas("SELECT COUNT(*) FROM (SELECT maquina, variable, fecha_hora FROM plc_vr "
+                    "GROUP BY maquina, variable, fecha_hora HAVING COUNT(*) > 1) x")[0][0] == 0
+    assert [v for (v,) in bd.filas("SELECT valor FROM plc_vr WHERE variable = 'estado_maquina' ORDER BY id")] == [1.0, 0.0]
+    assert [v for (v,) in bd.filas("SELECT valor FROM plc_vr WHERE variable = 'produccion_t2' ORDER BY id")] == [1000.0, 1036.0]
     assert bd.contar(donde="variable = 'turno2_activo'") == 1 and bd.contar(donde="variable = 'turno2_inicio'") == 0
     # El contador de un turno que no cambia se escribe una vez y no se repite cada 2 s.
     assert bd.contar(donde="variable = 'produccion_t1'") == 1
@@ -628,7 +638,7 @@ def test_e2e_plc_simulado_se_historiza_solo_y_se_consulta(cliente):
     assert res["produccion_m"] == 36.0 and res["paradas"]["cantidad"] == 1 and res["velocidad"]["max"] == 12.5
     assert res["horas"]["en_marcha"] is not None and res["horas"]["detenida"] is not None
     assert res["lecturas"] == bd.contar(donde=f"fecha_hora >= '{desde}' AND fecha_hora <= '{hasta}'"), (
-        desde, hasta, bd.filas("SELECT MIN(fecha_hora), MAX(fecha_hora), COUNT(*) FROM dbo.Plc_VR"))
+        desde, hasta, bd.filas("SELECT MIN(fecha_hora), MAX(fecha_hora), COUNT(*) FROM plc_vr"))
     par = cliente.get("/historico/paradas", params={"maquina": "I1A", "desde": desde, "hasta": hasta}).json()
     # El turno de la parada sale del HORARIO leído del PLC (TURNOn_INI / FIN) y de la hora a la que empezó.
     hora = int(par[0]["inicio"][11:13])
@@ -637,5 +647,5 @@ def test_e2e_plc_simulado_se_historiza_solo_y_se_consulta(cliente):
     assert estado.planta.horario_turnos("I1A")[1] == "plc"
     # GET /historico informa de filas y tamaño (lo refresca como mucho una vez por minuto); el otro, al momento.
     alm = cliente.get("/historico").json()["almacenamiento"]
-    assert 0 < alm["filas"] <= bd.contar() and alm["mb"] is not None and alm["limite_mb"] == 10240
+    assert 0 < alm["filas"] <= bd.contar() and alm["mb"] is not None and alm["limite_mb"] is None
     assert cliente.get("/historico/almacenamiento").json()["filas"] == bd.contar()

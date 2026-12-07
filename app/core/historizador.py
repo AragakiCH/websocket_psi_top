@@ -56,6 +56,12 @@ RETENCIÓN. Una tarea revisa cada `retencion.cada_min` cuántas filas hay y
 cuánto ocupan (GET /historico → `almacenamiento`) y purga lo más antiguo:
 por edad (`retencion.dias`) y por tamaño (`retencion.tamano_max_mb`), en
 lotes cortos para no bloquear las inserciones.
+
+El tope de tamaño se aplica en FILAS, no mirando el fichero: en PostgreSQL
+el fichero no encoge al borrar (el hueco se reutiliza), así que comparar su
+tamaño con el tope haría purgar en cada revisión. Se guarda lo que ocupa
+una fila cuando la tabla no tiene huecos (`retencion.bytes_por_fila`, el
+mínimo observado) y con eso se sabe cuántas filas caben en el tope.
 """
 from __future__ import annotations
 
@@ -212,6 +218,8 @@ class Historizador:
             "tamano_max_mb": max(0, int(ret.get("tamano_max_mb", RETENCION_DEFECTO["tamano_max_mb"]) or 0)),
             "cada_min": max(1, int(ret.get("cada_min", RETENCION_DEFECTO["cada_min"]) or 60)),
         }
+        # Bytes que ocupa una lectura con la tabla sin huecos (ver la cabecera, RETENCIÓN). 0 = aún no medido.
+        self._bytes_por_fila: float = max(0.0, float(ret.get("bytes_por_fila") or 0.0))
         self._almacenamiento: Dict[str, Any] = {}
         self._almacenamiento_t = 0.0
         self.ultima_revision = ""
@@ -252,7 +260,7 @@ class Historizador:
             "lote_max": self.lote_max, "lote_s": self.lote_s, "tags": self.tags,
             "automatico": {"activo": self.auto_activo, "vr_maquina": self.auto_vr_maquina,
                            "clases": self.auto_clases, "variables": self.auto_variables},
-            "retencion": self.retencion})
+            "retencion": {**self.retencion, "bytes_por_fila": self._bytes_por_fila}})
 
     def fijar_tags(self, tags: List[dict]) -> List[dict]:
         """Reemplaza la lista completa de tags a historizar."""
@@ -518,6 +526,8 @@ class Historizador:
         if activo is not None:
             self.auto_activo = bool(activo)
         if vr_maquina is not None:
+            if bool(vr_maquina) != self.auto_vr_maquina:
+                self._bytes_por_fila = 0.0           # cambia lo que ocupa cada lectura: se vuelve a medir
             self.auto_vr_maquina = bool(vr_maquina)
         self._guardar()
         self._auto_prisa = 5
@@ -810,13 +820,23 @@ class Historizador:
                 corte = _fecha_local(datetime.now() - timedelta(days=dias))
                 salida["borradas_por_edad"] = await self._purgar_lotes(corte, PURGA_MAX_POR_CICLO)
                 salida["corte"] = corte[:19].replace(" ", "T")
-            mb, filas = alm.get("mb"), alm.get("filas")
-            if tope > 0 and mb and filas and float(mb) > tope:
-                # Se baja al 90 % del tope: así no se purga en cada revisión.
-                sobran = int(filas * (1.0 - (0.9 * tope) / float(mb)))
-                sobran = max(0, min(sobran - salida["borradas_por_edad"], PURGA_MAX_POR_CICLO))
-                if sobran:
-                    salida["borradas_por_tamano"] = await self._purgar_lotes(FECHA_TOPE, sobran)
+            filas = alm.get("filas")
+            ocupado = alm.get("bytes") or (float(alm["mb"]) * 1_048_576 if alm.get("mb") else 0)
+            if filas and ocupado:
+                # Lo que ocupa una fila sin huecos: el mínimo que se haya visto (con pocas filas no es fiable).
+                ahora_ = ocupado / filas
+                if filas >= 1000 and (not self._bytes_por_fila or ahora_ < self._bytes_por_fila * 0.99):
+                    self._bytes_por_fila = round(ahora_, 1)
+                    self._guardar()
+                densidad = min(x for x in (self._bytes_por_fila, ahora_) if x)
+                if tope > 0:
+                    filas_max = int(tope * 1_048_576 / densidad)
+                    salida["filas_max"] = filas_max
+                    quedan = filas - salida["borradas_por_edad"]
+                    if quedan > filas_max:
+                        # Se baja al 90 % del tope: así no se purga en cada revisión.
+                        sobran = min(quedan - int(0.9 * filas_max), PURGA_MAX_POR_CICLO)
+                        salida["borradas_por_tamano"] = await self._purgar_lotes(FECHA_TOPE, sobran)
             borradas = salida["borradas_por_edad"] + salida["borradas_por_tamano"]
             if borradas:
                 alm = await self.refrescar_almacenamiento()
@@ -854,7 +874,9 @@ class Historizador:
             if alm.get(k):
                 alm[k] = str(alm[k])[:19].replace(" ", "T")
         filas, mb, bd, limite = alm.get("filas"), alm.get("mb"), alm.get("bd_mb"), alm.get("limite_mb")
-        alm["bytes_por_fila"] = round(float(mb) * 1_048_576 / filas) if mb and filas else None
+        # La medida sin huecos si ya se tiene; si no, lo que ocupa el fichero entre las filas que hay.
+        alm["bytes_por_fila"] = (round(self._bytes_por_fila) if self._bytes_por_fila
+                                 else round(float(mb) * 1_048_576 / filas) if mb and filas else None)
         alm["pct_limite"] = round(100.0 * float(bd) / limite, 1) if bd and limite else None
         techo = self._resumen_automatico()["filas_dia_max"]
         alm["mb_dia_max"] = (round(techo * alm["bytes_por_fila"] / 1_048_576, 1)
@@ -907,7 +929,8 @@ class Historizador:
             "ultimo_insert": self.ultimo_insert, "ultimo_error": self.ultimo_error,
             "fichero": str(self._ruta),
             "automatico": self._resumen_automatico(),
-            "retencion": {**self.retencion, "ultima_revision": self.ultima_revision,
+            "retencion": {**self.retencion, "bytes_por_fila": self._bytes_por_fila or None,
+                          "ultima_revision": self.ultima_revision,
                           "ultima_purga": self.ultima_purga, "error": self.error_mantenimiento},
             "almacenamiento": self._almacenamiento_publico(),
         }

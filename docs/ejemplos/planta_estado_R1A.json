@@ -2,14 +2,14 @@
   "peticion": "GET /planta/estado/R1A",
   "status": 200,
   "respuesta": {
-    "timestamp": "2026-12-02T12:57:01-05:00",
+    "timestamp": "2026-12-07T14:53:32-05:00",
     "type": "planta",
     "nombre": "PSI TOPS",
     "turno_planta": {
-      "activo": 1,
+      "activo": 2,
       "flags": {
-        "T1": true,
-        "T2": false,
+        "T1": false,
+        "T2": true,
         "T3": false
       },
       "ambiguo": false,
@@ -29,20 +29,20 @@
       "plc_id": "172.16.50.10",
       "maquina_fuente": "",
       "estado": "EN MARCHA",
-      "estado_desde": "2026-12-02T12:56:48-05:00",
+      "estado_desde": "2026-12-07T14:53:19-05:00",
       "motivo": "",
-      "turno_activo": 1,
+      "turno_activo": 2,
       "turno": {
-        "activo": 1,
+        "activo": 2,
         "flags": {
-          "T1": true,
-          "T2": false,
+          "T1": false,
+          "T2": true,
           "T3": false
         },
         "ambiguo": false,
         "origen": "maquina",
-        "inicio": "2026-12-02T06:00:00",
-        "fin": "2026-12-02T14:00:00",
+        "inicio": "2026-12-07T14:00:00",
+        "fin": "2026-12-07T22:00:00",
         "horario": {
           "T1": {
             "inicio": "06:00",
@@ -80,14 +80,14 @@
           "calidad": "ok"
         },
         "horas_marcha_turno": {
-          "valor": 4.4,
-          "texto": "4.40 h",
+          "valor": 7.8,
+          "texto": "7.80 h",
           "unidad": "h",
           "calidad": "ok"
         },
         "horas_detenida_turno": {
-          "valor": 0.7,
-          "texto": "0.70 h",
+          "valor": 0.2,
+          "texto": "0.20 h",
           "unidad": "h",
           "calidad": "ok"
         },
@@ -98,8 +98,8 @@
           "calidad": "ok"
         },
         "disponibilidad_turno": {
-          "valor": 86.3,
-          "texto": "86.3 %",
+          "valor": 97.5,
+          "texto": "97.5 %",
           "unidad": "%",
           "calidad": "ok"
         }
@@ -123,7 +123,7 @@
             "tag": "DB_DATA.ESTADO_MAQUINA",
             "tag_backend": "DB23.ESTADO_MAQUINA",
             "resuelto": "db_simbolico",
-            "antiguedad_s": 12.7
+            "antiguedad_s": 12.6
           },
           "nota": "polaridad 0/1 por confirmar en el PLC"
         },
@@ -144,7 +144,7 @@
             "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
             "tag_backend": "DB100.VELOCIDAD_1",
             "resuelto": "db_simbolico",
-            "antiguedad_s": 12.7
+            "antiguedad_s": 12.6
           }
         },
         {
@@ -177,7 +177,7 @@
             "tag": "TOT_HORAS.HOROMETRO_ON",
             "tag_backend": "DB107.HOROMETRO_ON",
             "resuelto": "db_simbolico",
-            "antiguedad_s": 12.7
+            "antiguedad_s": 12.6
           }
         }
       ],
@@ -205,7 +205,7 @@
                 "tag": "DB_DATA.ESTADO_MAQUINA",
                 "tag_backend": "DB23.ESTADO_MAQUINA",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               },
               "nota": "polaridad 0/1 por confirmar en el PLC"
             }
@@ -224,8 +224,8 @@
               "variable": "",
               "unidad": "",
               "formato": "",
-              "valor": "2026-12-02T12:56:48-05:00",
-              "texto": "En marcha desde 12:56",
+              "valor": "2026-12-07T14:53:19-05:00",
+              "texto": "En marcha desde 14:53",
               "calidad": "ok",
               "motivo": "",
               "calculo": "texto_estado",
@@ -316,7 +316,7 @@
                 "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
                 "tag_backend": "DB100.VELOCIDAD_1",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -338,8 +338,8 @@
                 "promedio": 33.2,
                 "minimo": 33.2,
                 "maximo": 33.2,
-                "desde": "2026-12-02T12:56:48-05:00",
-                "turno": 1
+                "desde": "2026-12-07T14:53:19-05:00",
+                "turno": 2
               },
               "nota": "promedio en memoria desde el inicio del turno o del servicio"
             }
@@ -411,11 +411,11 @@
               "variable": "horas_marcha_turno",
               "unidad": "h",
               "formato": "",
-              "valor": 4.4,
-              "texto": "4.40 h",
+              "valor": 7.8,
+              "texto": "7.80 h",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 4.4,
                 "T2": 7.8,
@@ -450,11 +450,11 @@
               "variable": "horas_detenida_turno",
               "unidad": "h",
               "formato": "",
-              "valor": 0.7,
-              "texto": "0.70 h",
+              "valor": 0.2,
+              "texto": "0.20 h",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 0.7,
                 "T2": 0.2,
@@ -505,7 +505,7 @@
                 "tag": "TOT_HORAS.HOROMETRO_ON",
                 "tag_backend": "DB107.HOROMETRO_ON",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             }
           ]
@@ -533,7 +533,7 @@
                 "tag": "DB_DATA.ESTADO_MAQUINA",
                 "tag_backend": "DB23.ESTADO_MAQUINA",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               },
               "nota": "polaridad 0/1 por confirmar en el PLC"
             },
@@ -574,7 +574,7 @@
                 "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
                 "tag_backend": "DB100.VELOCIDAD_1",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -607,7 +607,7 @@
                 "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
                 "tag_backend": "DB100.VELOCIDAD_1",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -638,9 +638,9 @@
               "calculo": "max_ventana",
               "ref": "",
               "detalle": {
-                "desde": "2026-12-02T12:56:48-05:00",
+                "desde": "2026-12-07T14:53:19-05:00",
                 "muestras": 13,
-                "turno": 1
+                "turno": 2
               },
               "nota": "ventana = desde el inicio del turno o del servicio; para otra ventana, GET /historico/resumen (velocidad.max / velocidad.min_en_marcha)"
             },
@@ -659,9 +659,9 @@
               "calculo": "min_en_marcha",
               "ref": "",
               "detalle": {
-                "desde": "2026-12-02T12:56:48-05:00",
+                "desde": "2026-12-07T14:53:19-05:00",
                 "muestras": 13,
-                "turno": 1
+                "turno": 2
               },
               "nota": "ventana = desde el inicio del turno o del servicio; para otra ventana, GET /historico/resumen (velocidad.max / velocidad.min_en_marcha)"
             },
@@ -722,8 +722,8 @@
               "variable": "turno1_activo",
               "unidad": "",
               "formato": "",
-              "valor": true,
-              "texto": "Sí",
+              "valor": false,
+              "texto": "No",
               "calidad": "ok",
               "motivo": "",
               "fuente": {
@@ -731,7 +731,7 @@
                 "tag": "DB_DATA.TURNO1_ACT",
                 "tag_backend": "DB23.TURNO1_ACT",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -751,7 +751,7 @@
                 "tag": "TOT_HORAS.TOT_HORAS[0]",
                 "tag_backend": "DB107.TOT_HORAS[0]",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -771,7 +771,7 @@
                 "tag": "TOT_HORAS.TOT_HORAS[1]",
                 "tag_backend": "DB107.TOT_HORAS[1]",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -811,8 +811,8 @@
               "variable": "turno2_activo",
               "unidad": "",
               "formato": "",
-              "valor": false,
-              "texto": "No",
+              "valor": true,
+              "texto": "Sí",
               "calidad": "ok",
               "motivo": "",
               "fuente": {
@@ -820,7 +820,7 @@
                 "tag": "DB_DATA.TURNO2_ACT",
                 "tag_backend": "DB23.TURNO2_ACT",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -840,7 +840,7 @@
                 "tag": "TOT_HORAS.TOT_HORAS[2]",
                 "tag_backend": "DB107.TOT_HORAS[2]",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -860,7 +860,7 @@
                 "tag": "TOT_HORAS.TOT_HORAS[3]",
                 "tag_backend": "DB107.TOT_HORAS[3]",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -909,7 +909,7 @@
                 "tag": "DB_DATA.TURNO3_ACT",
                 "tag_backend": "DB23.TURNO3_ACT",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -929,7 +929,7 @@
                 "tag": "TOT_HORAS.TOT_HORAS[4]",
                 "tag_backend": "DB107.TOT_HORAS[4]",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -949,7 +949,7 @@
                 "tag": "TOT_HORAS.TOT_HORAS[5]",
                 "tag_backend": "DB107.TOT_HORAS[5]",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             },
             {
@@ -1033,16 +1033,16 @@
               "variable": "",
               "unidad": "h",
               "formato": "",
-              "valor": 35.45,
-              "texto": "35.45 h",
+              "valor": 60.56,
+              "texto": "60.56 h",
               "calidad": "ok",
               "motivo": "",
               "calculo": "totales_mes",
               "ref": "",
               "detalle": {
                 "desde": "2026-12-01T00:00:00",
-                "hasta": "2026-12-02T12:57:00",
-                "detenida": 1.5
+                "hasta": "2026-12-07T14:53:31",
+                "detenida": 2.33
               }
             },
             {
@@ -1073,11 +1073,11 @@
               "variable": "disponibilidad_turno",
               "unidad": "%",
               "formato": "porcentaje",
-              "valor": 86.3,
-              "texto": "86.3 %",
+              "valor": 97.5,
+              "texto": "97.5 %",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 86.3,
                 "T2": 97.5,
@@ -1129,7 +1129,7 @@
                 "tag": "DB_DATA.ESTADO_MAQUINA",
                 "tag_backend": "DB23.ESTADO_MAQUINA",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               },
               "nota": "polaridad 0/1 por confirmar en el PLC"
             }
@@ -1157,7 +1157,7 @@
                 "tag": "\"Bloque de datos_100\".VELOCIDAD_1",
                 "tag_backend": "DB100.VELOCIDAD_1",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             }
           ]
@@ -1215,11 +1215,11 @@
               "variable": "horas_marcha_turno",
               "unidad": "h",
               "formato": "",
-              "valor": 4.4,
-              "texto": "4.40 h",
+              "valor": 7.8,
+              "texto": "7.80 h",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 4.4,
                 "T2": 7.8,
@@ -1261,11 +1261,11 @@
               "variable": "horas_detenida_turno",
               "unidad": "h",
               "formato": "",
-              "valor": 0.7,
-              "texto": "0.70 h",
+              "valor": 0.2,
+              "texto": "0.20 h",
               "calidad": "ok",
               "motivo": "",
-              "turno": 1,
+              "turno": 2,
               "por_turno": {
                 "T1": 0.7,
                 "T2": 0.2,
@@ -1316,7 +1316,7 @@
                 "tag": "TOT_HORAS.HOROMETRO_ON",
                 "tag_backend": "DB107.HOROMETRO_ON",
                 "resuelto": "db_simbolico",
-                "antiguedad_s": 12.7
+                "antiguedad_s": 12.6
               }
             }
           ]

@@ -5,5 +5,6 @@ pytest>=8.0
 pytest-asyncio>=0.23
 httpx>=0.27                  # TestClient de FastAPI
 ruff>=0.5                    # Linter / formateador
-sqlglot>=25               # Solo pruebas: valida el T-SQL de los repositorios sin SQL Server
-duckdb>=1.1               # Solo pruebas: EJECUTA ese T-SQL (traducido por sqlglot) sin SQL Server
+sqlglot>=25               # Solo pruebas: comprueba la sintaxis PostgreSQL de los repositorios sin servidor
+# Las pruebas que EJECUTAN el SQL necesitan un PostgreSQL: la variable PSI_TEST_PG o los
+# binarios locales (ver tests/bd_pg.py). Sin él se saltan; el resto de la suite corre igual.

@@ -288,7 +288,7 @@ propio documento: [`PLANTA.md`](PLANTA.md). Rutas: `GET/PUT /planta`,
 `GET /planta/resumen`, `GET /planta/estado[/{maquina}]`, `GET /planta/maquinas`,
 `GET /planta/plcs`, `PUT /planta/plcs/{nombre}`, `POST /planta/plcs/alta`,
 `POST /planta/importar-excel`, `POST /planta/historizar`,
-`POST /planta/sincronizar-bd`. El catálogo en SQL Server (`/maquinas`,
+`POST /planta/sincronizar-bd`. El catálogo en la base de datos (`/maquinas`,
 `/maquinas/{codigo}/variables`) está en [`API_DB.md`](API_DB.md).
 
 ## WebSocket `/ws`
@@ -328,6 +328,22 @@ Ejemplo mínimo desde un navegador:
 const ws = new WebSocket("ws://localhost:8000/ws?usuario=ana");
 ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.tag) console.log(m.plc, m.tag, m.value); };
 ```
+
+---
+
+## Novedades de la v1.7.0
+
+La base de datos pasa de SQL Server a **PostgreSQL**. Ningún endpoint ni campo
+cambia; lo único visible desde la API:
+
+* `POST /db/conexion`: por defecto `port: 5432` y `usuario: "psi_top"`;
+  `version_servidor` dice `PostgreSQL 16…`.
+* `GET /historico → almacenamiento`: `limite_mb` y `pct_limite` son `null`
+  (no hay tope de 10 GB) y aparecen `filas_estimadas` y `bytes`;
+  `retencion.bytes_por_fila` es lo que ocupa una lectura.
+* Los errores de datos (`409`, `400`) traen el mensaje de PostgreSQL.
+
+Instalación, migración de los datos y operación: [`POSTGRES.md`](POSTGRES.md).
 
 ---
 
@@ -599,13 +615,13 @@ GET /historico
   "filas_vr_maquina": 0,
   "mb": 12.3,
   "bd_mb": 20.3,
-  "edicion": "Express Edition (64-bit)",
-  "limite_mb": 10240,
+  "edicion": "PostgreSQL 16.15",
+  "limite_mb": null,
   "primera": "2026-11-30T00:00:00",
   "ultima": "2026-12-02T12:57:00",
   "actualizado": "2026-12-02T12:57:01",
   "bytes_por_fila": 170,
-  "pct_limite": 0.2,
+  "pct_limite": null,
   "mb_dia_max": 45.6
  }
 }
@@ -671,13 +687,13 @@ POST /historico/purgar
   "filas_vr_maquina": 0,
   "mb": 12.3,
   "bd_mb": 20.3,
-  "edicion": "Express Edition (64-bit)",
-  "limite_mb": 10240,
+  "edicion": "PostgreSQL 16.15",
+  "limite_mb": null,
   "primera": "2026-11-30T00:00:00",
   "ultima": "2026-12-02T12:57:00",
   "actualizado": "2026-12-02T12:57:01",
   "bytes_por_fila": 170,
-  "pct_limite": 0.2,
+  "pct_limite": null,
   "mb_dia_max": 45.6
  }
 }
@@ -692,13 +708,13 @@ GET /historico/almacenamiento
  "filas_vr_maquina": 0,
  "mb": 12.3,
  "bd_mb": 20.3,
- "edicion": "Express Edition (64-bit)",
- "limite_mb": 10240,
+ "edicion": "PostgreSQL 16.15",
+ "limite_mb": null,
  "primera": "2026-11-30T00:00:00",
  "ultima": "2026-12-02T12:57:00",
  "actualizado": "2026-12-02T12:57:01",
  "bytes_por_fila": 170,
- "pct_limite": 0.2,
+ "pct_limite": null,
  "mb_dia_max": 45.6
 }
 ```

@@ -11,7 +11,7 @@ Une tres cosas:
     velocidad principal y cuáles los contadores de producción de cada
     máquina, su unidad y su factor, y de qué máquina lee una que comparte PLC
     (I3A → I1A);
-  * `HistoricoRepo`, que agrupa y filtra en SQL Server;
+  * `HistoricoRepo`, que agrupa y filtra en la base de datos (PostgreSQL);
   * `historico_calculo`, que hace las cuentas (tramos de estado, turnos).
 
 REGLAS

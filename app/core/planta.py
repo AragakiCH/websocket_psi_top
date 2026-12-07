@@ -1293,7 +1293,7 @@ class Planta:
         return salida
 
     def catalogo_bd(self) -> Tuple[List[dict], List[dict]]:
-        """Filas para las tablas Maquinas y Variables_maquina (ver db/01_schema.sql)."""
+        """Filas para las tablas Maquinas y Variables_maquina (ver app/db/esquema.sql)."""
         maquinas, variables = [], []
         for maq in sorted(self.modelo.maquinas, key=lambda z: (z.linea, z.orden)):
             p = self.modelo.plc_logico(maq.plc) if maq.plc else None

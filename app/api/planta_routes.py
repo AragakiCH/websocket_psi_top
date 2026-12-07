@@ -16,7 +16,7 @@ Modelo de planta (líneas → máquinas → widgets → campos) y su estado vivo
   POST /planta/importar-excel       subir el Excel de equivalencias y regenerar el modelo [API key]
   GET  /planta/historizar           con qué máquina/variable guarda el modelo cada tag (solo lectura)
   POST /planta/historizar           configurar el historizador con las variables del modelo [API key]
-  POST /planta/sincronizar-bd       volcar el catálogo Maquinas / Variables_maquina a SQL Server [API key]
+  POST /planta/sincronizar-bd       volcar el catálogo Maquinas / Variables_maquina a la base de datos [API key]
 
 El mensaje WebSocket `planta` (cada `parametros.intervalo_ws_ms`) lleva lo
 mismo que GET /planta/estado.
@@ -219,7 +219,7 @@ async def historizar(request: Request, reemplazar: bool = Query(default=True),
     return {"configurados": len(lista), "generados": len(tags), "tags": tags}
 
 
-@router.post("/sincronizar-bd", summary="Volcar el catálogo de máquinas y variables a SQL Server")
+@router.post("/sincronizar-bd", summary="Volcar el catálogo de máquinas y variables a la base de datos")
 @con_bd
 async def sincronizar_bd(request: Request, usuario: str = Depends(exigir_api_key)) -> dict:
     maquinas, variables = planta_de(request).catalogo_bd()

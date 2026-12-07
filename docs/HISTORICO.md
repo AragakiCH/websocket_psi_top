@@ -13,7 +13,7 @@ segundos o al juntar `lote_max`) en una transacción.
 ```bash
 # 1) Conexión a la base (una vez; queda guardada)
 curl -X POST http://NAS:8000/db/conexion -H "X-API-Key: K" -H "Content-Type: application/json" \
-     -d '{"host":"192.168.1.50","port":1435,"database":"psi_top","usuario":"sa","password":"…"}'
+     -d '{"host":"psi_top_pg","port":5432,"database":"psi_top","usuario":"psi_top","password":"…"}'
 
 # 2) Qué tags guardar y con qué nombre (consulta GET /historico/candidatos para elegir)
 curl -X PUT http://NAS:8000/historico/tags -H "X-API-Key: K" -H "Content-Type: application/json" -d '{"tags":[
@@ -80,7 +80,7 @@ escriben por variable.
 ### Tamaño
 
 Cada lectura ≈ 100 bytes en `Plc_VR` + 80 en `VR_maquina`. A 1 fila/s por
-variable: ~5,7 GB/año por variable en modo muestreo a 1 s. Con Express (10
+variable: ~5,7 GB/año por variable en modo muestreo a 1 s. Con SQL Server Express (10
 GB por base) hay que elegir periodos razonables. Desde la v1.6.0 el backend
 informa de cuántas filas hay y cuánto ocupan, y purga solo lo más antiguo
 (sección 7); para borrar un rango a mano sigue estando
@@ -354,13 +354,13 @@ GET /historico
   "filas_vr_maquina": 0,
   "mb": 12.3,
   "bd_mb": 20.3,
-  "edicion": "Express Edition (64-bit)",
-  "limite_mb": 10240,
+  "edicion": "PostgreSQL 16.15",
+  "limite_mb": null,
   "primera": "2026-11-30T00:00:00",
   "ultima": "2026-12-02T12:57:00",
   "actualizado": "2026-12-02T12:57:01",
   "bytes_por_fila": 170,
-  "pct_limite": 0.2,
+  "pct_limite": null,
   "mb_dia_max": 45.6
  }
 }
@@ -487,9 +487,15 @@ cortas, sin bloquear las inserciones; `VR_maquina` cae en cascada):
 | `tamano_max_mb` | `7000` | si `Plc_VR` + `VR_maquina` pasan de ese tamaño, borra lo más antiguo hasta dejarlo al 90 % |
 | `cada_min` | `60` | cada cuánto se revisa |
 
-> **Por defecto hay purga por tamaño a 7 000 MB.** Es la red de seguridad para
-> SQL Server Express: al llegar a 10 GB la base deja de admitir inserciones.
-> Si se quiere conservar todo (otra edición de SQL Server), `tamano_max_mb: 0`.
+> **Por defecto hay purga por tamaño a 7 000 MB.** Nació como red de seguridad
+> para SQL Server Express (tope de 10 GB). Con PostgreSQL (v1.7.0) no hay tope
+> del motor: el límite es el disco del servidor. Súbela a lo que dé el disco
+> (`{"tamano_max_mb": 40000}`) o quítala con `0`.
+>
+> El tope se aplica **contando filas**: en PostgreSQL el fichero no encoge al
+> borrar (el hueco se reutiliza), así que `mb` es el máximo alcanzado. El
+> backend mide lo que ocupa una lectura con la tabla sin huecos
+> (`retencion.bytes_por_fila`) y purga cuando hay más filas de las que caben.
 
 `almacenamiento` (en `GET /historico`, refrescado como mucho una vez por minuto;
 al momento en `GET /historico/almacenamiento`):
@@ -503,29 +509,27 @@ GET /historico/almacenamiento
  "filas_vr_maquina": 0,
  "mb": 12.3,
  "bd_mb": 20.3,
- "edicion": "Express Edition (64-bit)",
- "limite_mb": 10240,
+ "edicion": "PostgreSQL 16.15",
+ "limite_mb": null,
  "primera": "2026-11-30T00:00:00",
  "ultima": "2026-12-02T12:57:00",
  "actualizado": "2026-12-02T12:57:01",
  "bytes_por_fila": 170,
- "pct_limite": 0.2,
+ "pct_limite": null,
  "mb_dia_max": 45.6
 }
 ```
 
 | Campo | Significado |
 |---|---|
-| `filas`, `filas_vr_maquina` | filas de `Plc_VR` y de `VR_maquina` (de `sys.dm_db_partition_stats`: no recorre la tabla) |
+| `filas`, `filas_vr_maquina` | filas de `Plc_VR` y de `VR_maquina`: exactas hasta 2 millones; por encima se estiman (`filas_estimadas: true`) para no recorrer la tabla |
 | `mb` | lo que ocupan las dos tablas con sus índices: es lo que compara `tamano_max_mb` |
-| `bd_mb`, `limite_mb`, `pct_limite` | ficheros de datos de la base entera, el tope de la edición (10 240 en Express, `null` en las demás) y el porcentaje usado |
+| `bd_mb`, `limite_mb`, `pct_limite` | lo que ocupa la base entera; `limite_mb` y `pct_limite` son `null` (PostgreSQL no tiene tope por edición) |
 | `primera`, `ultima` | fecha de la lectura más antigua y de la más reciente |
 | `bytes_por_fila`, `mb_dia_max` | ocupación media por lectura y lo que crecería al día la capa automática en el peor caso |
 
 Las cifras de ese ejemplo son de la base simulada de las pruebas; en la planta
-saldrán las de SQL Server. Si el usuario de la base no puede leer las vistas
-de sistema, `filas` se cuenta a mano y `mb` queda en `null` (la purga por
-tamaño no actúa; la de edad sí).
+saldrán las de su PostgreSQL.
 
 ### `PUT /historico/retencion`  · [API key o sesión]
 
@@ -556,13 +560,13 @@ POST /historico/purgar
   "filas_vr_maquina": 0,
   "mb": 12.3,
   "bd_mb": 20.3,
-  "edicion": "Express Edition (64-bit)",
-  "limite_mb": 10240,
+  "edicion": "PostgreSQL 16.15",
+  "limite_mb": null,
   "primera": "2026-11-30T00:00:00",
   "ultima": "2026-12-02T12:57:00",
   "actualizado": "2026-12-02T12:57:01",
   "bytes_por_fila": 170,
-  "pct_limite": 0.2,
+  "pct_limite": null,
   "mb_dia_max": 45.6
  }
 }
@@ -570,11 +574,10 @@ POST /historico/purgar
 
 ### Índice recomendado
 
-Las consultas de la sección 8 van por `(maquina, variable, fecha_hora)`. Si el
-índice incluye `valor` se resuelven sin tocar la tabla. Las bases nuevas ya lo
-crean así; en una base anterior a la v1.6.0 basta volver a lanzar
-`db/init/01_schema.sql` (es idempotente y se puede hacer con la base en uso).
-Es opcional: sin él todo funciona, más despacio con mucho histórico.
+Las consultas de la sección 8 van por `(maquina, variable, fecha_hora)` con
+`valor` incluido en el índice, así que se resuelven sin tocar la tabla. En
+PostgreSQL lo crea el backend al conectar (`app/db/esquema.sql`): no hay que
+hacer nada.
 
 ---
 

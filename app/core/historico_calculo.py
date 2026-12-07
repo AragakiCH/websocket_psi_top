@@ -57,7 +57,7 @@ def a_fecha(valor: Any) -> Optional[datetime]:
         texto = str(valor).strip().replace("Z", "+00:00")
         if " " in texto and "T" not in texto:
             texto = texto.replace(" ", "T", 1)
-        # SQL Server puede devolver 7 decimales; fromisoformat admite hasta 6.
+        # Si llegan más de 6 decimales (SQL Server daba 7), se recortan: fromisoformat admite hasta 6.
         texto = _RE_DECIMALES.sub(r"\1", texto)
         try:
             dt = datetime.fromisoformat(texto)
@@ -74,7 +74,7 @@ def iso(dt: Optional[datetime]) -> Optional[str]:
 
 
 def para_sql(dt: datetime) -> str:
-    """`2026-12-02 06:00:00.000`: literal que SQL Server lee igual con cualquier idioma."""
+    """`2026-12-02 06:00:00.000`: literal de fecha-hora que la base lee igual con cualquier configuración."""
     return dt.strftime("%Y-%m-%d %H:%M:%S.") + f"{dt.microsecond // 1000:03d}"
 
 

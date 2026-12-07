@@ -5,7 +5,8 @@ diaria, horas por turno y paradas.
 
 Tres niveles, de abajo arriba:
   * las cuentas puras (`turnos`, `historico_calculo`);
-  * el SQL de `HistoricoRepo`, EJECUTADO sobre DuckDB (tests/bd_duck.py);
+  * el SQL de `HistoricoRepo`, EJECUTADO en un PostgreSQL de verdad
+    (tests/bd_pg.py; si no hay ninguno a mano, esas pruebas se saltan);
   * `ConsultasHistorico` y sus endpoints sobre un día simulado cuyos
     totales se conocen de antemano (tests/datos_simulados.py).
 """
@@ -18,15 +19,11 @@ import pytest
 
 from app.core import historico_calculo as hc
 from app.core import turnos as tu
-
-pytest.importorskip("duckdb")
-pytest.importorskip("sqlglot")
-
-from app.core.historico_consultas import ConsultasHistorico  # noqa: E402
-from app.core.planta import Planta  # noqa: E402
-from app.db.repositorios import HistoricoRepo, PlcVrRepo  # noqa: E402
-from tests.bd_duck import BdDuck  # noqa: E402
-from tests.datos_simulados import DIA, TURNOS, dia_de_maquina  # noqa: E402
+from app.core.historico_consultas import ConsultasHistorico
+from app.core.planta import Planta
+from app.db.repositorios import HistoricoRepo, PlcVrRepo
+from tests.bd_pg import BdPg
+from tests.datos_simulados import DIA, TURNOS, dia_de_maquina
 
 INICIAL = Path(__file__).resolve().parents[1] / "app" / "config" / "planta_psi_tops.json"
 HORARIO = tu.horario_desde(TURNOS)
@@ -106,7 +103,7 @@ def _f(h, m=0, s=0):
 
 @pytest.mark.asyncio
 async def test_sql_cubos_promedio_y_ultimo():
-    bd = BdDuck()
+    bd = BdPg()
     bd.cargar([("M", "v", float(i), _f(6, 0, i)) for i in range(120)] + [("M", "otra", 99.0, _f(6, 0, 5)),
                                                                         ("X", "v", 99.0, _f(6, 0, 5)),
                                                                         ("M", "v", None, _f(6, 0, 7))])
@@ -134,7 +131,7 @@ async def test_sql_cubos_promedio_y_ultimo():
 
 @pytest.mark.asyncio
 async def test_sql_eventos_anterior_e_incrementos_con_reinicio():
-    bd = BdDuck()
+    bd = BdPg()
     estado = [(5, 50, 1), (6, 0, 1), (6, 1, 1), (6, 2, 0), (6, 3, 0), (6, 4, 1), (6, 30, 1), (6, 31, 1)]
     bd.cargar([("M", "estado_maquina", float(v), _f(h, m)) for h, m, v in estado])
     repo = HistoricoRepo(bd)
@@ -170,18 +167,26 @@ async def test_sql_eventos_anterior_e_incrementos_con_reinicio():
 
 @pytest.mark.asyncio
 async def test_sql_almacenamiento_y_purga_por_lotes():
-    bd = BdDuck()
+    bd = BdPg()
     bd.cargar([("M", "v", float(i), datetime(2026, 11, 1) + timedelta(hours=i)) for i in range(1000)])
     repo = PlcVrRepo(bd)
     alm = await repo.almacenamiento()
-    assert alm["filas"] == 1000 and alm["mb"] is not None and alm["bd_mb"] > 0 and alm["limite_mb"] == 10240
-    assert alm["primera"].startswith("2026-11-01") and "Express" in alm["edicion"]
+    assert alm["filas"] == 1000 and not alm["filas_estimadas"] and alm["filas_vr_maquina"] == 0
+    # Tamaño real en disco (tabla + índices). PostgreSQL no tiene tope por edición: el límite es el disco.
+    assert 50_000 < alm["bytes"] < 1_000_000 and alm["mb"] > 0 and alm["bd_mb"] > alm["mb"] and alm["limite_mb"] is None
+    assert alm["primera"].startswith("2026-11-01") and alm["edicion"].startswith("PostgreSQL ")
+    # Por encima del umbral no se cuenta fila a fila: se estima con MAX(id) − MIN(id) + 1.
+    repo.CONTAR_EXACTO_HASTA = 500
+    try:
+        assert (await repo._filas_de("plc_vr")) == (1000, True)
+    finally:
+        del repo.CONTAR_EXACTO_HASTA
     assert (await repo.mas_antigua()) == datetime(2026, 11, 1)
     # Solo se tocan las `lote` más antiguas, y de ellas las anteriores a la fecha.
     assert await repo.purgar_lote("2026-11-02 00:00:00.000", 100) == 24
     assert await repo.purgar_lote("2026-11-02 00:00:00.000", 100) == 0
     assert await repo.purgar_lote("9999-12-31 00:00:00.000", 100) == 100 and bd.contar() == 876
-    assert bd.filas("SELECT MIN(fecha_hora) FROM dbo.Plc_VR")[0][0] == datetime(2026, 11, 6, 4)
+    assert bd.filas("SELECT MIN(fecha_hora) FROM plc_vr")[0][0] == datetime(2026, 11, 6, 4)
 
 
 # ====================================================================== #
@@ -189,7 +194,7 @@ async def test_sql_almacenamiento_y_purga_por_lotes():
 # ====================================================================== #
 @pytest.fixture(scope="module")
 def consultas(tmp_path_factory):
-    bd = BdDuck()
+    bd = BdPg()
     bd.cargar(dia_de_maquina("I1A"))
     bd.cargar(dia_de_maquina("R1A", velocidad="vel_maquina", con_produccion=False,
                              hasta=DIA + timedelta(hours=12)))
@@ -333,7 +338,7 @@ def test_endpoints_del_historico(cliente):
     r = cliente.get("/historico/serie", params={"maquina": "I1A", "variable": "vel_salida", "desde": D0})
     assert r.status_code == 503 and "POST /db/conexion" in r.json()["detail"]
 
-    bd = BdDuck()
+    bd = BdPg()
     bd.cargar(dia_de_maquina("I1A"))
     estado = cliente.app.state
     estado.planta.modelo.parametros.turnos = TURNOS
@@ -368,5 +373,5 @@ def test_endpoints_del_historico(cliente):
     r = cliente.get("/historico/paradas", params={"maquina": "I1A", "desde": D0, "hasta": D24, "min_s": 600}).json()
     assert [x["duracion_s"] for x in r] == [1200, 2700] and r[0]["turno"] == 1
     assert cliente.get("/historico/paradas", params={"desde": D24, "hasta": D0}).status_code == 400
-    # Todo el SQL que ha salido hacia la «base» es T-SQL válido (BdDuck lo parsea antes de traducirlo).
-    assert len(bd.sql) > 50 and all("%s" not in s for s in bd.sql)
+    # Todo eso ha sido SQL ejecutado de verdad en PostgreSQL, sin restos de T-SQL.
+    assert len(bd.sql) > 50 and not any("dbo." in s or "DATEDIFF" in s or " TOP " in s for s in bd.sql)
